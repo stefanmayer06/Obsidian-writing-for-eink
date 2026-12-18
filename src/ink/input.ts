@@ -1,3 +1,4 @@
+import { type BridgeSideStroke } from "../core/fastInk";
 import { containsPoint, type Pt } from "../core/geometry";
 import { linkBounds } from "../core/ink/geom";
 import { inkPageForPdfPage, pdfLinkAt, type PdfLink } from "../core/pdfLinks";
@@ -59,6 +60,7 @@ const PALM_MS = 700;
 const HOVER_BUTTON_MS = 1000;
 const TAP_MS = 320;
 const TAP_PX = 12;
+const BRIDGE_SIDE_POINTER = -2;
 
 export class InputRouter {
   private session: ToolSession | null = null;
@@ -141,13 +143,77 @@ export class InputRouter {
     return target instanceof Element && !!target.closest(".ink-ui");
   }
 
-  private point(e: PointerEvent, last?: InputPt): InputPt {
+  private pointFromClient(clientX: number, clientY: number, pressure: number, t: number): InputPt {
     const rect = this.rect ?? this.s.el.getBoundingClientRect();
-    const p = this.s.toPage(e.clientX, e.clientY, rect);
+    const p = this.s.toPage(clientX, clientY, rect);
+    return { x: p.x, y: p.y, p: pressure, t, cx: clientX, cy: clientY };
+  }
+
+  private point(e: PointerEvent, last?: InputPt): InputPt {
     let pressure = e.pressure;
     if (e.pointerType !== "pen" || !this.s.settings.pressure) pressure = 0.5;
     else if (!(pressure > 0)) pressure = last?.p ?? 0.5;
-    return { x: p.x, y: p.y, p: pressure, t: e.timeStamp, cx: e.clientX, cy: e.clientY };
+    return this.pointFromClient(e.clientX, e.clientY, pressure, e.timeStamp);
+  }
+
+  /** Finish or abort an active Bridge side-button session (e.g. socket drop or native PointerEvent takeover). */
+  cancelSideStroke(abort = false): void {
+    if (!this.session || this.sessionPointer !== BRIDGE_SIDE_POINTER) return;
+    const sess = this.session;
+    this.session = null;
+    this.sessionPointer = -1;
+    try {
+      if (abort) sess.cancel();
+      else sess.up(null);
+    } catch (err) {
+      console.error("Ink Notebook: cancelling the side-button stroke failed", err);
+    }
+  }
+
+  /** Drive the configured side-button tool from side-button stroke events forwarded by the Boox Bridge. */
+  onSideStroke(ev: BridgeSideStroke): void {
+    const now = performance.now();
+    if (ev.phase === "down") {
+      if (ev.x === undefined || ev.y === undefined || this.session) return;
+      const doc = this.s.el.ownerDocument;
+      if (typeof doc.elementFromPoint === "function") {
+        const hit = doc.elementFromPoint(ev.x, ev.y);
+        if (!hit || !this.s.el.contains(hit) || this.isUi(hit)) return;
+      }
+      const tool = this.s.settings.sideButton;
+      if (tool === "none") return;
+      this.caughtFling = this.flinging;
+      this.stopFling();
+      this.focus();
+      this.lastPenTime = now;
+      if (this.gesture) this.endGesture(false);
+      this.touches.clear();
+      this.s.activatePageAt(ev.y);
+      this.rect = this.s.el.getBoundingClientRect();
+      this.lastActivity = now;
+      this.usingRaw = false;
+      const pt = this.pointFromClient(ev.x, ev.y, 0.5, now);
+      this.session = createSession(this.s, tool, pt, { isPen: true, ctrl: false });
+      this.sessionPointer = BRIDGE_SIDE_POINTER;
+      return;
+    }
+    if (!this.session || this.sessionPointer !== BRIDGE_SIDE_POINTER) return;
+    if (ev.phase === "move") {
+      if (ev.x === undefined || ev.y === undefined) return;
+      this.lastPenTime = now;
+      this.lastActivity = now;
+      this.session.move([this.pointFromClient(ev.x, ev.y, 0.5, now)]);
+      return;
+    }
+    const sess = this.session;
+    this.session = null;
+    this.sessionPointer = -1;
+    this.lastActivity = now;
+    try {
+      sess.up(ev.x !== undefined && ev.y !== undefined ? this.pointFromClient(ev.x, ev.y, 0.5, now) : null);
+    } catch (err) {
+      console.error("Ink Notebook: finishing the side-button stroke failed", err);
+    }
   }
 
   private points(e: PointerEvent): InputPt[] {
@@ -275,6 +341,16 @@ export class InputRouter {
       // a palm that landed first must not keep panning/zooming
       if (this.gesture) this.endGesture(false);
       this.touches.clear();
+      if (this.session && this.sessionPointer === BRIDGE_SIDE_POINTER) {
+        // Hand over to the native PointerEvent when WebView sees the physical eraser end or
+        // already recognized the side button; otherwise keep the Bridge session (crbug.com/816504).
+        const nativeTool = this.toolFor(e);
+        if ((e.buttons & 32) !== 0 || e.button === 5 || nativeTool === this.s.settings.sideButton) {
+          this.cancelSideStroke(true);
+        } else {
+          return;
+        }
+      }
     }
     if (this.session) return;
     e.preventDefault();

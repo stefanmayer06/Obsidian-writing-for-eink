@@ -364,4 +364,36 @@ class CalibrationTest {
         }
         assertEquals(64f, c.offsetY)
     }
+
+    @Test
+    fun pxToPointInvertsPointToPx() {
+        val c = Calibration(10f, 50f)
+        val (px, py) = c.pointToPx(120f, 340f, 2f)
+        val (cx, cy) = c.pxToPoint(px, py, 2f)
+        assertEquals(120f, cx, 0.01f)
+        assertEquals(340f, cy, 0.01f)
+
+        // also with a measured scale different from dpr
+        c.restore(15f, 40f, 1.8f, 1.75f)
+        val (spx, spy) = c.pointToPx(200f, 300f, 2f)
+        val (scx, scy) = c.pxToPoint(spx, spy, 2f)
+        assertEquals(200f, scx, 0.01f)
+        assertEquals(300f, scy, 0.01f)
+    }
+
+    @Test
+    fun sideStrokeFormatsOptionalCoordinates() {
+        val down = org.json.JSONObject(BridgeState.sideStroke("down", 12.5f, 34.5f, 900L))
+        assertEquals(1, down.getInt("v"))
+        assertEquals("sideStroke", down.getString("type"))
+        assertEquals("down", down.getString("phase"))
+        assertEquals(12.5, down.getDouble("x"), 0.01)
+        assertEquals(34.5, down.getDouble("y"), 0.01)
+        assertEquals(900L, down.getLong("t"))
+
+        val up = org.json.JSONObject(BridgeState.sideStroke("up", null, null, 950L))
+        assertEquals("up", up.getString("phase"))
+        assertFalse(up.has("x"))
+        assertFalse(up.has("y"))
+    }
 }

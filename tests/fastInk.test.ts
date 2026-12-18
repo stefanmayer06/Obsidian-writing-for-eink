@@ -7,6 +7,7 @@ import {
   fastInkPen,
   intersect,
   isArmed,
+  parseSideStroke,
   parseStatus,
   roundIn,
   roundOut,
@@ -187,5 +188,22 @@ describe("instant ink messages", () => {
     });
     expect(parseStatus('{"v":2,"type":"status","at":5}')).toBeNull();
     expect(parseStatus("not json")).toBeNull();
+  });
+
+  it("reads forwarded side-button strokes from the Bridge", () => {
+    expect(parseSideStroke('{"v":1,"type":"sideStroke","phase":"down","x":120.5,"y":340,"t":900}')).toEqual({
+      phase: "down",
+      x: 120.5,
+      y: 340,
+      t: 900,
+    });
+    expect(parseSideStroke('{"v":1,"type":"sideStroke","phase":"up","t":950}')).toEqual({
+      phase: "up",
+      x: undefined,
+      y: undefined,
+      t: 950,
+    });
+    expect(parseSideStroke('{"v":1,"type":"sideStroke","phase":"bad","t":950}')).toBeNull();
+    expect(parseSideStroke('{"v":1,"type":"status","at":5}')).toBeNull();
   });
 });

@@ -6,6 +6,7 @@ import {
   fastInkPen,
   intersect,
   isArmed,
+  parseSideStroke,
   parseStatus,
   sameRequest,
   WindowOrigin,
@@ -377,6 +378,7 @@ export class FastInkBridge {
 
   destroy(): void {
     if (this.destroyed) return;
+    this.activeView()?.surface?.input.cancelSideStroke();
     // the Bridge stops at once (and by its lease at the latest)
     if (this.sent?.armed) this.transmit({ ...this.sent, seq: ++this.seq, armed: false, until: Date.now() });
     this.destroyed = true;
@@ -794,7 +796,13 @@ export class FastInkBridge {
       this.onChange?.();
     };
     ws.onmessage = (e: MessageEvent) => {
-      const s = typeof e.data === "string" ? parseStatus(e.data) : null;
+      if (typeof e.data !== "string") return;
+      const side = parseSideStroke(e.data);
+      if (side) {
+        this.activeView()?.surface?.input.onSideStroke(side);
+        return;
+      }
+      const s = parseStatus(e.data);
       if (s) this.setStatus(s, "socket");
     };
     ws.onclose = () => {
@@ -812,6 +820,7 @@ export class FastInkBridge {
     const was = this.socketOpen;
     this.socket = null;
     this.socketOpen = false;
+    this.activeView()?.surface?.input.cancelSideStroke();
     if (!was || this.destroyed) return;
     // carry on through the control file
     this.sent = null;
