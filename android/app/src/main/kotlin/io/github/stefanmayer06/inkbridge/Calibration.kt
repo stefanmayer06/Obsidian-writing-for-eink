@@ -217,6 +217,10 @@ class Calibration(private var guessX: Float = 0f, private var guessY: Float = 0f
     /** A CSS point in overlay pixels. */
     fun pointToPx(x: Float, y: Float, dpr: Float): kotlin.Pair<Float, Float> = kotlin.Pair(x * (scaleX ?: dpr) + offsetX, y * (scaleY ?: dpr) + offsetY)
 
+    /** An overlay point in CSS pixels (inverse of [pointToPx]). */
+    fun pxToPoint(rx: Float, ry: Float, dpr: Float): kotlin.Pair<Float, Float> =
+        kotlin.Pair((rx - offsetX) / (scaleX ?: dpr), (ry - offsetY) / (scaleY ?: dpr))
+
     /** CSS pixels in overlay pixels as [left, top, right, bottom]; `grow` rounds outwards and adds a margin. */
     fun toPx(r: CssRect, dpr: Float, grow: Boolean): IntArray {
         val sx = scaleX ?: dpr

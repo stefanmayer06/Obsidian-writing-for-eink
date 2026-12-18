@@ -411,3 +411,30 @@ export function parseStatus(text: string): FastInkStatus | null {
     return null;
   }
 }
+
+/** A pen side-button stroke event forwarded by the Bridge from the firmware's `on*RawErasing` callbacks. */
+export interface BridgeSideStroke {
+  phase: "down" | "move" | "up";
+  x?: number;
+  y?: number;
+  t: number;
+}
+
+/** A forwarded side-button stroke event from the Bridge, or null. */
+export function parseSideStroke(text: string): BridgeSideStroke | null {
+  try {
+    const o: unknown = JSON.parse(text);
+    if (!o || typeof o !== "object") return null;
+    const r = o as Record<string, unknown>;
+    if (r.v !== 1 || r.type !== "sideStroke" || typeof r.t !== "number") return null;
+    if (r.phase !== "down" && r.phase !== "move" && r.phase !== "up") return null;
+    return {
+      phase: r.phase,
+      x: typeof r.x === "number" ? r.x : undefined,
+      y: typeof r.y === "number" ? r.y : undefined,
+      t: r.t,
+    };
+  } catch {
+    return null;
+  }
+}

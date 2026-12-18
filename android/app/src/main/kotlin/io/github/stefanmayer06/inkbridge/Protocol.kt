@@ -268,6 +268,20 @@ data class BridgeState(
             .apply { if (pluginBuild != null) put("pluginBuild", pluginBuild) }
             .apply { if (session != null) put("session", session) }
             .toString()
+
+        /** A pen side-button stroke event forwarded from the firmware's `on*RawErasing` callbacks. */
+        fun sideStroke(phase: String, x: Float?, y: Float?, t: Long): String = JSONObject()
+            .put("v", VERSION)
+            .put("type", "sideStroke")
+            .put("phase", phase)
+            .put("t", t)
+            .apply {
+                if (x != null && y != null) {
+                    put("x", x.toDouble())
+                    put("y", y.toDouble())
+                }
+            }
+            .toString()
     }
 }
 
