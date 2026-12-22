@@ -16,3 +16,5 @@ e2e/*.pid
 e2e/state.json
 dev/out/
 __pycache__/
+robot/.env/
+robot/results/

@@ -4,11 +4,11 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * The Bridge without Android, for the end-to-end test (dev/fastink-e2e.cjs):
+ * The Bridge without Android, for the Robot tests (robot/, profile boox; robot/suites/D0_instant_ink.robot):
  * the production control socket, protocol, calibration and firmware request,
  * with the firmware replaced by a report of what it would be asked to do.
  *
- * The test page sends the plugin's state (the real plugin code) and, as the
+ * Obsidian sends the plugin's state (the real plugin code) and the tests, as the
  * firmware's pen reader would, `{"type":"raw-test","x":…,"y":…,"t":…}` for each
  * pen-down in screen pixels. The overlay starts at the screen's top-left corner
  * (`[overlayTop]` moves it down, as the status bar does on some tablets). Every request the firmware would get is broadcast
