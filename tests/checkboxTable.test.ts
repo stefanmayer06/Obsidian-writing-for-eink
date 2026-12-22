@@ -68,6 +68,20 @@ describe("hand-drawn checkboxes", () => {
     expect(transcribe(els, [GET_THE_TIGHT])).toEqual(["- [ ] get the"]);
   });
 
+  it("does not take a letter for a box when it was clearly read as a word", () => {
+    const els = [poly("box", BOX), ...getThe()];
+    const read = (known: boolean): OcrLine => {
+      const l = wordsLine([
+        ["we", { x: 118, y: 64, w: 161, h: 133 }],
+        ["get", { x: 370, y: 72, w: 256, h: 76 }],
+        ["the", { x: 686, y: 68, w: 206, h: 80 }],
+      ]);
+      return { ...l, words: l.words.map((w, i) => (i === 0 ? { ...w, known } : w)) };
+    };
+    expect(transcribe(els, [read(false)])).toEqual(["- [ ] get the"]);
+    expect(transcribe(els, [read(true)])).toEqual(["we get the"]);
+  });
+
   it("keeps the line above apart even though the tick reaches into it", () => {
     const els = [
       poly("s1", [[200, -80], [230, -40], [260, -80], [290, -40], [320, -80], [350, -40]]),

@@ -45,7 +45,7 @@ flowchart TB
 
   subgraph services["Plugin services · src/obsidian"]
     direction LR
-    switcher["PageSwitcher<br/>flip · new pages"] --> sync["SyncEngine<br/>ink → text"] --> ocr["OcrService<br/>cache · rate limit"]
+    switcher["PageSwitcher<br/>flip · new pages"] --> sync["SyncEngine<br/>ink → text"] --> ocr["OcrService<br/>cache · rate limit"] --> local["LocalRecognizer<br/>background workers"]
     pairs["PairManager<br/>which files belong together"]
     more["PDF · arXiv · object library ·<br/>daily notes · settings · bookmarks"]
   end
@@ -54,6 +54,7 @@ flowchart TB
     direction LR
     codec["ink/codec + model<br/>file format"]
     pipeline["scene → rasterPlan → classify →<br/>layout → transcript"]
+    hw["handwriting/<br/>lines · image · decoding"]
     kit["pens · fill · connectors · mermaid ·<br/>excalidrawLib · arxiv · pdfMath"]
   end
 
@@ -61,7 +62,7 @@ flowchart TB
     direction LR
     inkfile[("Name.ink.md<br/>the ink")]
     textfile[("Name.md<br/>the text")]
-    other[("PDFs · pictures · Ink libraries ·<br/>plugin data · OCR cache")]
+    other[("PDFs · pictures · Ink libraries ·<br/>plugin data · OCR cache ·<br/>handwriting model")]
   end
 
   subgraph net["Network · optional"]
@@ -69,6 +70,7 @@ flowchart TB
     az[("Your Azure AI Vision")]
     arx[("arXiv · Hugging Face")]
     exl[("libraries.excalidraw.com")]
+    gh[("GitHub: handwriting model, once")]
   end
 
   user --> screens
@@ -137,9 +139,10 @@ flowchart LR
     direction TB
     o1["PDFs and pictures<br/>referenced by pages, never copied"]
     o2[".obsidian/plugins/ink-notebook/data.json<br/>settings · Azure key · offline queue"]
-    o3[".obsidian/plugins/ink-notebook/ocr-cache.json<br/>recognised writing areas"]
+    o3[".obsidian/plugins/ink-notebook/ocr-cache.json<br/>recognised writing areas (Azure) and lines (on this device)"]
+    o5[".obsidian/plugins/ink-notebook/handwriting-1.pack<br/>the model for recognition on this device, if downloaded"]
     o4["Ink libraries/<br/>*.excalidrawlib · My library · Mermaid/ notes"]
-    o1 ~~~ o2 ~~~ o3 ~~~ o4
+    o1 ~~~ o2 ~~~ o3 ~~~ o5 ~~~ o4
   end
 
   text -->|"ink-drawing property"| ink
@@ -309,6 +312,8 @@ flowchart LR
 
 ## 8. Handwriting recognition of one writing area
 
+### With Azure
+
 `OcrService.recognizeUnits` (`src/obsidian/ocrService.ts`) and `azureClient.ts`. Only black strokes on white are sent – never the paper, PDF or typed text.
 
 ```mermaid
@@ -332,12 +337,35 @@ flowchart TD
   V4 --> RES{"Answer"}
   V3 --> RES
   RES -- "lines" --> MAP["Map word boxes back to scene coordinates"]
-  MAP --> SAVE["Cache it · ocr-cache.json written 3 s later,<br/>newest 1500 areas kept"]
+  MAP --> SAVE["Cache it · ocr-cache.json written 3 s later,<br/>newest 4000 results kept"]
   RES -- "404 / not supported, API on auto" --> SW["Try the other version,<br/>remember it in the settings"]
   SW --> RES
   RES -- "network error · timeout" --> POF
   RES -- "HTTP error" --> PE["Pending · error<br/>429 → wait for the next minute"]
 ```
+
+### On this device
+
+`OcrService.readUnits`, `LocalRecognizer` (`src/obsidian/localRecognizer.ts`), the worker (`src/worker/handwriting.ts`) and `src/core/handwriting`. The model reads one line at a time, so a writing area is split into lines first; the result has the same form as Azure's, and everything after it is the same.
+
+```mermaid
+flowchart TD
+  U["Writing areas of the page"] --> SEG["planLines: strokes → lines<br/>runs in writing order, joined along the line;<br/>dots and accents go to their line"]
+  SEG --> C{"Line in the cache?<br/>key: the shape of its ink, not its place"}
+  C -- yes --> HIT["Move the cached words to where the line is now"]
+  C -- no --> M{"Model on this device?"}
+  M -- no --> PNC["Pending · not-configured"]
+  M -- yes --> W["Worker (1, or 2 with 6 cores and 4 GB)"]
+  subgraph worker["Background worker"]
+    W --> R["rasterizeLine<br/>48 px high, drawn 1.35 × wider"]
+    R --> N["PP-OCRv6 small<br/>ONNX Runtime Web · WebAssembly"]
+    N --> D["decodeLine: beam search<br/>with the word lists of the languages"]
+  end
+  D --> SAVE["lineFromWords: a box per word from its ink<br/>→ cache"]
+  C -.->|"not ready before the deadline"| PP["Pending · partial<br/>finished in the background, then the text page is updated"]
+```
+
+Lines are read ahead (`InkNotebookPlugin.readAhead`): the page being written while the pen rests, and all pages of a notebook when it opens. A flip waits 3 seconds at most. The workers stop after 3 minutes without work.
 
 ---
 
@@ -354,11 +382,11 @@ stateDiagram-v2
   working --> pending: some left over (timeout, rate limit)
   working --> offline: no connection
   working --> error: Azure answered with an error
-  working --> notConfigured: no Azure key
+  working --> notConfigured: no Azure key / no model on this device
   pending --> working: queue or next trigger
   offline --> working: back online
   error --> working: queue retries
-  notConfigured --> working: key added, next trigger
+  notConfigured --> working: key added / model downloaded, next trigger
 ```
 
 ---
@@ -644,7 +672,7 @@ flowchart TD
 ```mermaid
 flowchart TD
   W0["First start · or Open setup assistant"] --> W1["1 · Your device and pen<br/>e-ink optimisations · finger drawing · side button"]
-  W1 --> W2["2 · Handwriting → text, optional<br/>Azure endpoint + key · Test"]
+  W1 --> W2["2 · Handwriting → text, optional<br/>this device: download the model ·<br/>Azure: endpoint + key · Test"]
   W2 --> W3["3 · Your pages<br/>folder · ink subfolder · paper"]
   W3 --> SAVE["saveSettings → data.json"]
 

@@ -48,15 +48,17 @@ const build = buildId();
  */
 function licenseNotices(metafile) {
   const packageDirs = new Set();
-  for (const input of Object.keys(metafile.inputs)) {
+  for (const input of [...Object.keys(metafile.inputs), ...workerInputs]) {
     const m = /^(.*node_modules\/(?:@[^/]+\/)?[^/]+)\//.exec(input);
     if (m) packageDirs.add(m[1]);
   }
   const sections = [...packageDirs].sort().map((dir) => {
     const pkg = JSON.parse(fs.readFileSync(path.join(root, dir, "package.json"), "utf8"));
     const file = fs.readdirSync(path.join(root, dir)).find((f) => /^(licen[cs]e|copying)(\.(md|txt))?$/i.test(f));
-    if (!file) throw new Error(`No license file found for the bundled package ${pkg.name} (${dir})`);
-    return { title: `${pkg.name} ${pkg.version} – ${pkg.license}`, text: fs.readFileSync(path.join(root, dir, file), "utf8") };
+    // ONNX Runtime's npm packages come without their license text
+    const text = file ? path.join(root, dir, file) : pkg.name.startsWith("onnxruntime-") ? path.join(root, "models/LICENSE-onnxruntime.txt") : null;
+    if (!text) throw new Error(`No license file found for the bundled package ${pkg.name} (${dir})`);
+    return { title: `${pkg.name} ${pkg.version} – ${pkg.license}`, text: fs.readFileSync(text, "utf8") };
   });
   sections.unshift({ title: "Ink Notebook – GNU AGPL v3.0", text: fs.readFileSync(path.join(root, "LICENSE"), "utf8") });
   const lines = ["", "// ---------------------------------------------------------------------------", "// License texts: Ink Notebook and the third-party code in this file"];
@@ -68,7 +70,36 @@ function licenseNotices(metafile) {
   return `${lines.join("\n")}\n`;
 }
 
+/** What went into the workers, for the license texts. */
+const workerInputs = new Set();
+/** import source from "worker:<name>": src/worker/<name>.ts, bundled, as text (plugins are a single file). */
+const workers = {
+  name: "workers",
+  setup(build) {
+    build.onResolve({ filter: /^worker:/ }, (args) => ({ path: path.join(root, "src/worker", `${args.path.slice("worker:".length)}.ts`), namespace: "worker" }));
+    build.onLoad({ filter: /.*/, namespace: "worker" }, async (args) => {
+      const result = await esbuild.build({
+        entryPoints: [args.path],
+        absWorkingDir: root,
+        bundle: true,
+        write: false,
+        format: "iife",
+        platform: "browser",
+        target: "es2020",
+        minify: prod,
+        metafile: true,
+        // ONNX Runtime looks for its files next to itself; it gets them from the plugin instead
+        define: { "import.meta.url": '"file:///ink-notebook-worker.js"' },
+      });
+      const inputs = Object.keys(result.metafile.inputs);
+      for (const i of inputs) workerInputs.add(i);
+      return { contents: result.outputFiles[0].text, loader: "text", watchFiles: inputs.map((i) => path.join(root, i)) };
+    });
+  },
+};
+
 const context = await esbuild.context({
+  plugins: [workers],
   banner: { js: banner },
   entryPoints: ["src/main.ts"],
   bundle: true,

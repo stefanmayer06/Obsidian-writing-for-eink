@@ -1,5 +1,6 @@
 import { DEFAULT_PAPER, isPaperStyle, normalizePaperSpec, type PaperSpec } from "./core/paper";
 import { cleanSubfolder } from "./core/folders";
+import { PACK_LANGUAGES, type PackLanguage } from "./core/handwriting/pack";
 import { LINE_STYLES, PENS, WRITING_PEN_TYPES } from "./core/ink/pens";
 import { DEFAULT_PEN_PALETTE, loadPalette } from "./core/palette";
 import type { Dock, PanelPos } from "./core/panelPosition";
@@ -8,6 +9,8 @@ import { SHAPES, type ShapeKind } from "./core/ink/shapes";
 import { DEFAULT_TOOL_STATE, MAX_FAVORITES, MIN_FAVORITES, type FitMode, type PenButtonAction, type ToolState, type WritingPen } from "./ink/types";
 import type { ToolbarPosition } from "./ink/ui/toolbar";
 
+/** Who reads the handwriting: Azure (the user's own key), or this device. */
+export type RecognitionEngine = "azure" | "local";
 export type AzureApi = "auto" | "v4" | "v3.2";
 export type EinkMode = "auto" | "on" | "off";
 /** Chrome's low-latency canvas for the ink page; auto: not on e-ink screens. */
@@ -27,6 +30,9 @@ export const DAILY_INK_OPTIONS: Record<DailyInk, string> = {
   attach: "With an ink page",
   open: "With an ink page, opened to write on",
 };
+
+/** Longest wait when flipping to the text page while handwriting is read on this device; the rest is read in the background. */
+export const LOCAL_FLIP_WAIT_SEC = 3;
 
 export interface InkSettings {
   /** Setup wizard completed (or dismissed). */
@@ -49,6 +55,9 @@ export interface InkSettings {
   dailyInk: DailyInk;
 
   // ---- handwriting recognition ----
+  recognition: RecognitionEngine;
+  /** Words on-device recognition expects: "auto" (Obsidian's language and English) or a language of the model. */
+  localLanguage: "auto" | PackLanguage;
   azureEndpoint: string;
   azureKey: string;
   azureApi: AzureApi;
@@ -137,6 +146,8 @@ export const DEFAULT_SETTINGS: InkSettings = {
   keepNamesInSync: true,
   dailyInk: "off",
 
+  recognition: "azure",
+  localLanguage: "auto",
   azureEndpoint: "",
   azureKey: "",
   azureApi: "auto",
@@ -241,6 +252,8 @@ export function loadSettings(raw: unknown): InkSettings {
     keepNamesInSync: bool(r.keepNamesInSync, d.keepNamesInSync),
     dailyInk: oneOf(r.dailyInk, ["off", "attach", "open"] as const, d.dailyInk),
 
+    recognition: oneOf(r.recognition, ["azure", "local"] as const, d.recognition),
+    localLanguage: oneOf(r.localLanguage, ["auto", ...(Object.keys(PACK_LANGUAGES) as PackLanguage[])], d.localLanguage),
     azureEndpoint: str(r.azureEndpoint, d.azureEndpoint).trim(),
     azureKey: str(r.azureKey, d.azureKey).trim(),
     azureApi: oneOf(r.azureApi, ["auto", "v4", "v3.2"] as const, d.azureApi),
@@ -333,7 +346,7 @@ export function loadTools(raw: unknown): ToolState {
   };
 }
 
-export function isOcrConfigured(s: InkSettings): boolean {
+export function isAzureConfigured(s: InkSettings): boolean {
   return !!s.azureEndpoint && !!s.azureKey;
 }
 

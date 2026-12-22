@@ -37,6 +37,24 @@ node scripts/e2e.mjs           # run everything (screenshots in e2e/shots)
 node scripts/e2e.mjs pdf       # or a single step (after "setup")
 ```
 
+## Handwriting recognition on the device
+
+`scripts/local.mjs` tests recognition on this device with the real model instead
+of the fake Azure server: a damaged download is refused, the model is downloaded
+in the settings, then the connection is cut. It checks that a page and a
+six-page notebook are read completely, that the pen stays fast while handwriting
+is read, that only changed lines are read again (also after a restart), and that
+not a single request is made. `scripts/offline.sh` runs it in a network namespace
+without a way out (Linux, unprivileged user namespaces):
+
+```bash
+./scripts/offline.sh bash -c './scripts/fresh.sh && node scripts/local.mjs'
+```
+
+Screenshots go to `e2e/shots/local`. The handwriting is the script font described
+below, which is tidier than most people's; `INK_LINES=lines.json` adds a page of
+real pen strokes.
+
 ## Screenshots for the README
 
 `scripts/screenshots.mjs` stages the screenshots of the README (which is also

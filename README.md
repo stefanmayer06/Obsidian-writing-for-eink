@@ -21,6 +21,10 @@ Ink Notebook is free, needs no account and works offline. It has its own pen eng
 
 ## What's new
 
+### Next version
+
+- **Handwriting read on the device.** Ink Notebook can now read your handwriting itself, without Azure, an account or an internet connection: *Settings → Ink Notebook → Handwriting recognition → Read handwriting with → This device*. It needs one download of 11 MB. Azure stays available. See [Setting up handwriting recognition](#setting-up-handwriting-recognition).
+
 ### 3.0
 
 - **Instant ink on a Boox (beta).** The new **Ink Notebook Bridge** app, a free companion app for Boox tablets, lets the Boox firmware draw your writing straight onto the screen – as fast as in the Boox Notes app – while Ink Notebook saves every stroke as always. Download it from the [latest release](https://github.com/stefanmayer06/Obsidian-writing-for-eink/releases/latest), start it once, and Ink Notebook connects to it by itself. It only draws over the ink page, never over toolbars, menus or other apps. See [Instant ink on a Boox](#instant-ink-on-a-boox-beta).
@@ -88,7 +92,7 @@ Versions up to 1.4 were built on Excalidraw. Run the command **Convert ink pages
 2. **Make a page.** Tap the pencil icon in the ribbon, run **New ink page**, or right-click a folder → *New ink page*. Type a name (the date and time is filled in for you) and choose the paper.
 3. **Write.** Use the pen; swipe with a finger to turn pages; tap the page number for all pages.
 4. **Flip to the text.** Tap **Text** in the toolbar to see your notes as Markdown. The **Ink** bookmark on the text page takes you back.
-5. **Turn handwriting into text** by [setting up handwriting recognition](#setting-up-handwriting-recognition) – it is free and takes about five minutes. Without it, the text page shows your handwriting as a picture.
+5. **Turn handwriting into text** by [setting up handwriting recognition](#setting-up-handwriting-recognition) – it is free. Without it, the text page shows your handwriting as a picture.
 
 ## Writing – like in the Boox Notes app
 
@@ -152,7 +156,7 @@ Flowcharts written in [Mermaid](https://mermaid.js.org/syntax/flowchart.html) �
 
 ## The text page
 
-- **Handwriting → text with Azure AI Vision** – with your own free Azure key. Lines become paragraphs, `-`/`•` lines become lists, a box drawn in front of a line (or a written `[ ]`) becomes a task – `- [x]` if you ticked or crossed it –, bigger writing becomes a heading, handwritten `[[links]]` become real Obsidian links on the text page and a tappable link button on the ink page.
+- **Handwriting → text** – read on your device, or by Azure AI Vision with your own free key. Lines become paragraphs, `-`/`•` lines become lists, a box drawn in front of a line (or a written `[ ]`) becomes a task – `- [x]` if you ticked or crossed it –, bigger writing becomes a heading, handwritten `[[links]]` become real Obsidian links on the text page and a tappable link button on the ink page.
 - **Hand-drawn tables become Markdown tables** – draw a line under the headings and lines between the columns, write in the cells.
 - **Drawings shown live** – flowcharts, boxes, arrows and sketches are detected and shown on the text page with an `ink-figure` block that draws that part of the ink page – change the drawing and the text page follows. Tap the figure to jump to the ink page. To force a picture, select it with the lasso and tap *Figure*.
 - **Your edits are kept** – fix a recognition mistake directly on the text page; the correction stays until you change that handwriting.
@@ -215,7 +219,22 @@ To check that instant ink works on your tablet without Obsidian, tap **Test 1** 
 
 ## Setting up handwriting recognition
 
-Handwriting recognition is optional. Without it, the text page shows your handwriting as a picture (still with typed notes, links and drawings). It uses Azure AI Vision with your own key – the free tier is enough:
+Handwriting recognition is optional. Without it, the text page shows your handwriting as a picture (still with typed notes, links and drawings). There are two ways to read it; choose one in *Settings → Ink Notebook → Handwriting recognition → Read handwriting with* (or in the setup assistant).
+
+### On this device
+
+1. Choose **This device (offline)** and tap **Download (11 MB)**. That is the only time a connection is needed.
+2. Choose the **language of your notes** if it is not Obsidian's language or English: English, German, French, Spanish, Italian, Dutch and Portuguese have a word list that helps with unclear letters. Other languages with Latin letters are read without that help.
+
+Your handwriting never leaves the device: there is no account, no key and no limit. It is read in the background while the pen rests and when you open a notebook, so the text is usually ready when you flip. Each line is read only once, until you change it. If a long notebook was not read yet, the text page opens after three seconds and fills in when the rest is ready.
+
+How well does it read? In tests with 200 lines of English pen writing by many people, about 1 word in 5 had a mistake. A very tidy script font is read almost without mistakes, so clear writing helps a lot. German did clearly worse: in a test with 156 scanned lines in small, compact hands, about 6 words in 10 had a mistake. Chinese, Japanese, Korean, Cyrillic, Greek and other scripts are not read. If it does not cope with your writing, try Azure.
+
+The model is a file of about 11 MB in the plugin's folder (`handwriting-1.pack`). **Remove** in the settings deletes it.
+
+### With Azure AI Vision
+
+Azure reads pictures of your handwriting online, with your own key – the free tier is enough:
 
 1. Sign in at the [Azure portal](https://portal.azure.com) (a free account is enough).
 2. Open [**Create Computer Vision**](https://portal.azure.com/#create/Microsoft.CognitiveServicesComputerVision).
@@ -253,7 +272,7 @@ Privacy: only your handwriting strokes are rendered and sent (black on white –
 | Annotate a PDF | Right-click a PDF → *Annotate with Ink Notebook*; *More → Export* for the annotated PDF |
 | Read a paper | Ribbon graduation cap → search arXiv or pick a popular paper → **Import** |
 | Instant ink (Boox) | Install and start the Ink Notebook Bridge app; *Settings → Instant ink on Boox* shows whether it is connected |
-| Offline | Just keep working. Pages waiting for recognition show a small ◦ on **Text**; command **Transcribe pages waiting for a connection** retries immediately |
+| Offline | Just keep working. Pages waiting for recognition show a small ◦ on **Text**; command **Transcribe pages waiting for a connection** retries immediately. Read on this device, handwriting needs no connection |
 
 ## Where your notes are kept
 
@@ -296,7 +315,7 @@ The two `%% … %%` lines mark the transcript; in Live Preview they are shown as
 - **Writing** – pen side button (erase, lasso, nothing), draw with a finger, pressure sensitivity, scribble to erase, snap shapes, swipe to turn pages, two/three-finger taps, whole page or page width, toolbar position, low-latency drawing (automatic: off on e-ink screens).
 - **Instant ink on Boox** – instant ink (automatic / always on / off), whether the Ink Notebook Bridge app is connected and which build of Ink Notebook is running, and buttons to start the Bridge or get the app.
 - **Pages** – where new pages go (folder of the current note, a fixed folder, or ask every time), the subfolder for ink files (`Attachments` by default; empty = next to the text page), paper for new pages and whether to choose it every time, ask for a name (on by default; off names pages with the date and time), open the text page in reading or editing view (or Obsidian's default), daily notes with an ink page (off / with an ink page / with an ink page opened to write on), match up the names of ink and text pages, keep names in sync on rename/move.
-- **Handwriting recognition** – Azure endpoint and key, API version, language hint, mark uncertain words, transcribe while writing, how long to wait when flipping, requests per minute, clickable handwritten links, diagram detection sensitivity, offline queue and cache.
+- **Handwriting recognition** – read on this device or with Azure, the handwriting model and the language of your notes, Azure endpoint and key, API version, language hint, mark uncertain words, transcribe while writing, how long to wait when flipping, requests per minute, clickable handwritten links, diagram detection sensitivity, waiting pages and cache.
 - **Display & e‑ink** – e‑ink optimisations (automatic / always on / off), large touch targets, position of the bookmarks on the text page.
 - **PDF annotation** – how many pages to import without asking, the folder for papers from arXiv (`Papers` by default).
 - **Object libraries** – the folder for imported libraries, *My library* and Mermaid diagrams (`Ink libraries` by default).
@@ -323,6 +342,7 @@ From Obsidian 1.13 on, Obsidian's settings search finds Ink Notebook's settings 
 **Handwriting recognition and the text page**
 
 - **Test connection fails** – 401 means a wrong key; 404 a wrong endpoint (copy it exactly from *Keys and Endpoint*); 429 means the free tier's 20 requests/minute were reached (it retries automatically).
+- **Handwriting on this device is slow** – *Settings → Ink Notebook → Handwriting recognition → Handwriting model* shows how long a line takes on your device. It is read in the background, so writing is not held up.
 - **Something was shown as a picture instead of text** – that area was recognised as a drawing. Change *Diagram detection* to *Only clear drawings*, or write a little larger. Unrecognised handwriting is always shown as a picture rather than lost.
 - **A table is shown as a picture** – the lines of a table have to be long and fairly straight and cross each other (or nearly touch), and the writing in at least two cells has to be readable.
 - **A box in front of a line did not become a task** – the box has to be closed, about as high as the writing (up to about twice), right in front of the first word and empty or ticked.
@@ -339,8 +359,8 @@ Still stuck, or found a bug? [Open an issue](https://github.com/stefanmayer06/Ob
 ## Privacy, payments and network use
 
 - **Payment:** none – Ink Notebook is free.
-- **Account:** none. Handwriting recognition uses your own Azure AI Vision resource (a free Azure account is enough).
-- **Network use:** Ink Notebook works offline. It connects to the internet only for handwriting recognition and, when you use *Papers from arXiv*, to find and download papers: it sends handwriting images to *your* Azure AI Vision resource. *Papers from arXiv* sends your search words to the arXiv API (export.arxiv.org), loads the list of popular papers from Hugging Face (huggingface.co) and downloads the PDF of a paper you import from arxiv.org – only when you open it or search; tapping a paper's arXiv id opens its page on arxiv.org in your browser. *Import from a link…* in the object library downloads the library from the link you paste (usually libraries.excalidraw.com); *Find libraries* opens libraries.excalidraw.com in your browser. There is no telemetry and no ads.
+- **Account:** none. Only if you choose Azure for handwriting recognition, you need your own Azure AI Vision resource (a free Azure account is enough).
+- **Network use:** Ink Notebook works offline. It connects to the internet only for handwriting recognition and, when you use *Papers from arXiv*, to find and download papers. With Azure, it sends handwriting images to *your* Azure AI Vision resource. With recognition on this device, it downloads the handwriting model once from this repository on GitHub (raw.githubusercontent.com) when you tap **Download**, and sends nothing. *Papers from arXiv* sends your search words to the arXiv API (export.arxiv.org), loads the list of popular papers from Hugging Face (huggingface.co) and downloads the PDF of a paper you import from arxiv.org – only when you open it or search; tapping a paper's arXiv id opens its page on arxiv.org in your browser. *Import from a link…* in the object library downloads the library from the link you paste (usually libraries.excalidraw.com); *Find libraries* opens libraries.excalidraw.com in your browser. There is no telemetry and no ads.
 - **Files in your vault:** Ink Notebook reads and writes files only in your vault, through Obsidian. It goes through the list of the vault's files to offer pictures, PDFs, notes and folders when you choose one; to find the ink pages (when a picture or PDF on them is renamed, for **Match up the names of ink and text pages** and for **Convert ink pages made with Excalidraw**); to find the `.excalidrawlib` libraries and the notes in the Mermaid folder of the object library; and to know which arXiv papers you imported before. Nothing of this leaves your device.
 - **Instant ink (Boox):** only when the Ink Notebook Bridge app runs on the same tablet: Ink Notebook tells it where the ink page is, over a connection to `127.0.0.1` (the tablet itself) or a small file in its plugin folder (`bridge/state.json`). Nothing leaves the device. The Bridge app can also update Ink Notebook's own files in the vault (`main.js`, `manifest.json`, `styles.css`) with the build it carries: when you tap *Update Ink Notebook in the vault* in it, and from then on when it starts, until you turn that off in the app. It never touches your notes or settings.
 - **Clipboard:** Ink Notebook reads the clipboard only when you tap **Paste** in *Add a Mermaid diagram*. Copy, cut and paste with the lasso on an ink page use its own clipboard, not the system's.
