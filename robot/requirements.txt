@@ -1,0 +1,7 @@
+# The Robot Framework test environment (robot/bin/setup installs these into robot/.env/venv)
+robotframework==7.4.2
+# Playwright for Python: connects to Obsidian over the Chrome DevTools protocol (no browser download)
+playwright==1.62.0
+# images (screenshots, pixel checks) and PDFs (exports)
+pillow==11.3.0
+pypdf==6.1.1

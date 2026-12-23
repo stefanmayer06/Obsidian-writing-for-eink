@@ -1,0 +1,89 @@
+name: Robot tests
+
+# End-to-end tests in a virtual environment: real Obsidian (headless), the plugin built from the commit,
+# the Bridge's host on the JVM and mock services (see robot/README.md).
+#
+# Pull requests: the smoke and core suites (desktop and tablet; no Java or Android needed).
+# Nightly (on main) and "Run workflow": every suite, with the Bridge (Boox instant ink); "Run workflow"
+# can also pick one tag. The results (log.html, report.html, failure screenshots) and the environment's
+# process logs are attached to every run as the artifact "robot-results".
+on:
+  pull_request:
+    paths-ignore: ["**/*.md", "docs/**"]
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+    inputs:
+      include:
+        description: "Only the tests with this tag (smoke, core, pen, pdf, boox …); empty for every suite"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: robot-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  robot:
+    name: ${{ github.event_name == 'pull_request' && 'Robot (smoke + core)' || 'Robot (all suites)' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      FULL: ${{ github.event_name != 'pull_request' }}
+      INCLUDE: ${{ inputs.include }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            e2e/package-lock.json
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: robot/requirements.txt
+      # only to compile the Bridge for its JVM host; the runner's Android SDK is used
+      - uses: actions/setup-java@v4
+        if: env.FULL == 'true'
+        with:
+          distribution: temurin
+          java-version: 17
+          cache: gradle
+      - name: Obsidian's version
+        id: obsidian
+        run: echo "version=$(node -p "require('./package.json').devDependencies.obsidian.replace(/^[^0-9]*/, '')")" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v4
+        with:
+          path: |
+            robot/.env/obsidian
+            robot/.env/sysroot
+          key: robot-env-${{ runner.os }}-${{ steps.obsidian.outputs.version }}-${{ hashFiles('robot/bin/setup') }}
+      - name: Set up the test environment
+        run: |
+          # setup fetches the libraries Obsidian lacks with apt-get download: it needs the package lists
+          sudo apt-get update -q
+          echo "GRADLE_USER_HOME=$HOME/.gradle" >> "$GITHUB_ENV"
+          export GRADLE_USER_HOME="$HOME/.gradle"
+          if [ "$FULL" = true ]; then robot/bin/setup; else robot/bin/setup --no-bridge; fi
+      - name: Run the tests
+        run: |
+          if [ "$FULL" != true ]; then set -- -i smoke -i core
+          elif [ -n "$INCLUDE" ]; then set -- -i "$INCLUDE"
+          fi
+          robot/bin/run "$@"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: robot-results
+          path: |
+            robot/results/
+            !robot/results/latest
+            robot/.env/run/logs/
+          if-no-files-found: ignore
+          retention-days: 14

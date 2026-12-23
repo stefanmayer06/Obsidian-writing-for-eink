@@ -14,7 +14,7 @@
 - **Kotlin unit tests (14):** protocol, calibration, vault discovery, and the real WebSocket server, which accepts Obsidian's origins and rejects a website's.
 - **Contract test:** a message produced by the plugin's own code is read by the app's parser.
 - **Plugin tests (270):** all of them, including the instant ink messages.
-- **End-to-end test (`dev/fastink-e2e.cjs`):** the real plugin (surface, toolbar, bridge) runs in Chromium as `http://localhost`, with real pen input, connected to the real Bridge control code on the JVM. All 17 checks pass. They cover:
+- **End-to-end test (`dev/fastink-e2e.cjs` then; now the Robot suite `robot/suites/D0_instant_ink.robot`, in real Obsidian):** the real plugin (surface, toolbar, bridge) runs in Chromium as `http://localhost`, with real pen input, connected to the real Bridge control code on the JVM. All 17 checks pass. They cover:
   - the page placed from the guess, then measured from the first stroke
   - the plugin still recording the stroke
   - the open pen card left out of the drawing area

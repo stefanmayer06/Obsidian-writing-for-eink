@@ -16,3 +16,7 @@ e2e/*.pid
 e2e/state.json
 dev/out/
 __pycache__/
+robot/.env/
+robot/results/
+# the Robot tests' helper plugin is source, not a build (main.js above is the plugin's build)
+!robot/fixtures/plugins/test-hooks/main.js

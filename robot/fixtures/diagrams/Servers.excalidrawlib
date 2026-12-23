@@ -1,0 +1,15 @@
+{
+  "type": "excalidrawlib",
+  "version": 2,
+  "libraryItems": [
+    {
+      "id": "srv",
+      "name": "Labelled box",
+      "status": "published",
+      "elements": [
+        { "id": "r", "type": "rectangle", "x": 0, "y": 0, "width": 200, "height": 90, "strokeColor": "#1971c2", "backgroundColor": "#a5d8ff", "fillStyle": "hachure", "strokeWidth": 2, "roundness": { "type": 3 } },
+        { "id": "t", "type": "text", "x": 50, "y": 32, "width": 100, "height": 25, "text": "Server", "originalText": "Server", "fontSize": 20, "textAlign": "center", "containerId": "r", "strokeColor": "#1971c2" }
+      ]
+    }
+  ]
+}

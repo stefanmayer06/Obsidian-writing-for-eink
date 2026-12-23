@@ -1,0 +1,9 @@
+{
+  "id": "test-hooks",
+  "name": "Test hooks (Robot environment)",
+  "version": "1.0.0",
+  "minAppVersion": "1.4.0",
+  "description": "Test-only helper for the Robot Framework environment: device emulation and error capture. Never installed outside tests.",
+  "author": "Ink Notebook tests",
+  "isDesktopOnly": false
+}

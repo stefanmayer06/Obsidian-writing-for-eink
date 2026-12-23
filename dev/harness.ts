@@ -139,9 +139,10 @@ surface.load({ doc: newDoc(), meta: EMPTY_META });
 surface.resize();
 
 /**
- * Instant ink with the real plugin code, talking to a Bridge on 127.0.0.1
- * (dev/fastink-e2e.cjs runs one without Android). The plugin around it is a
- * stand-in: settings, a vault adapter in memory, DOM events.
+ * Instant ink with the real plugin code, talking to a Bridge on 127.0.0.1 (for
+ * trying it in this page; E2eServer.kt runs one without Android – the Robot tests,
+ * robot/suites/D0_instant_ink.robot, use it with the real plugin in Obsidian). The
+ * plugin around it is a stand-in: settings, a vault adapter in memory, DOM events.
  */
 function attachFastInk(): FastInkBridge {
   const files = new Map<string, string>();
