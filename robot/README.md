@@ -44,7 +44,7 @@ It is safe to run again (`--force` starts over). It sets up:
 ## Run
 
 ```bash
-robot/bin/run                                  # every suite (about 5 minutes)
+robot/bin/run                                  # every suite (about 11 minutes)
 robot/bin/run -i smoke -i core                 # by tag (what CI runs on pull requests)
 robot/bin/run robot/suites/60_transcription.robot
 robot/bin/run -t "Scribbling*"                 # one test, by name

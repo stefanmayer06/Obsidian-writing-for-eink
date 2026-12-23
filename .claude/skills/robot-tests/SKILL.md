@@ -22,7 +22,7 @@ It needs Linux x86-64 with `apt-get`, Python 3.10+ and Node 20+; no root.
 ## 2. Run tests
 
 ```bash
-robot/bin/run                                       # everything, about 5 minutes
+robot/bin/run                                       # everything, about 11 minutes
 robot/bin/run -i smoke                              # a quick check that the environment and plugin work
 robot/bin/run -i smoke -i core                      # what CI runs on pull requests
 robot/bin/run robot/suites/60_transcription.robot   # one area
