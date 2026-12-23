@@ -80,11 +80,11 @@ function localItems(plugin: InkNotebookPlugin, opts: RecognitionOptions): InkSet
     },
     {
       name: "Language of your notes",
-      desc: "Its words help with letters that are hard to read. Other languages with Latin letters are read too, without that help.",
+      desc: "Its words help with letters that are hard to read; automatic means Obsidian's language and English. Other languages with Latin letters are read too, without that help.",
       control: {
         type: "dropdown",
         key: "localLanguage",
-        options: { auto: "Automatic (Obsidian's language and English)", ...PACK_LANGUAGES },
+        options: { auto: "Automatic", ...PACK_LANGUAGES },
         after: () => plugin.recognitionChanged(),
       },
     },

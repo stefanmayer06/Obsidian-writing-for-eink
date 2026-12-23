@@ -1,4 +1,4 @@
-import { debounce, getLanguage, MarkdownView, Menu, Notice, Plugin, TAbstractFile, TFile, TFolder, type WorkspaceLeaf } from "obsidian";
+import { debounce, getLanguage, MarkdownView, Menu, Notice, Platform, Plugin, TAbstractFile, TFile, TFolder, type WorkspaceLeaf } from "obsidian";
 import { loadSettings, type InkSettings } from "./settings";
 import { isInkPath, PairManager } from "./obsidian/pairs";
 import { OcrService } from "./obsidian/ocrService";
@@ -151,6 +151,10 @@ export default class InkNotebookPlugin extends Plugin {
       window.setTimeout(() => void this.processQueue(), 2000);
     });
     this.registerInterval(window.setInterval(() => void this.processQueue(), 5 * 60 * 1000));
+    // what was read is saved some seconds later: on a tablet, save it when the app goes to the background, where the system may end it
+    this.registerDomEvent(document, "visibilitychange", () => {
+      if (document.hidden && Platform.isMobile) void this.ocr.flush();
+    });
 
     this.app.workspace.onLayoutReady(() => void this.onLayoutReady());
   }
