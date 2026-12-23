@@ -1,5 +1,5 @@
-import { debounce, MarkdownView, Menu, Notice, Plugin, TAbstractFile, TFile, TFolder, type WorkspaceLeaf } from "obsidian";
-import { isOcrConfigured, loadSettings, type InkSettings } from "./settings";
+import { debounce, getLanguage, MarkdownView, Menu, Notice, Platform, Plugin, TAbstractFile, TFile, TFolder, type WorkspaceLeaf } from "obsidian";
+import { loadSettings, type InkSettings } from "./settings";
 import { isInkPath, PairManager } from "./obsidian/pairs";
 import { OcrService } from "./obsidian/ocrService";
 import { SyncEngine } from "./obsidian/syncEngine";
@@ -9,7 +9,8 @@ import { FastInkBridge } from "./obsidian/fastInkBridge";
 import { InkSettingTab } from "./obsidian/settingsTab";
 import { SetupWizard } from "./obsidian/setupWizard";
 import { applyEinkClasses, einkActive, removeEinkClasses } from "./obsidian/einkMode";
-import { isOnline } from "./obsidian/azureClient";
+import { LocalRecognizer } from "./obsidian/localRecognizer";
+import { lexiconLanguages } from "./core/handwriting/pack";
 import { findInkView, IMAGE_EXTENSIONS, INK_VIEW_TYPE, InkView } from "./obsidian/inkView";
 import { redirectInkFiles } from "./obsidian/viewPatch";
 import { registerFigureBlocks } from "./obsidian/figureBlock";
@@ -37,6 +38,7 @@ export default class InkNotebookPlugin extends Plugin {
   settings!: InkSettings;
   pairs!: PairManager;
   ocr!: OcrService;
+  localOcr!: LocalRecognizer;
   sync!: SyncEngine;
   bookmarks!: BookmarkManager;
   switcher!: PageSwitcher;
@@ -55,6 +57,7 @@ export default class InkNotebookPlugin extends Plugin {
   private openDrawings = new Set<string>();
   private queueRunning = false;
   private inkTimers = new Map<string, number>();
+  private readTimers = new Map<string, number>();
   private busy = new Set<string>();
   private inkListeners = new Set<(path: string) => void>();
   private redirect!: ReturnType<typeof redirectInkFiles>;
@@ -66,11 +69,14 @@ export default class InkNotebookPlugin extends Plugin {
     this.library = new LibraryService(this);
     this.daily = new DailyInk(this);
     this.pairs = new PairManager(this.app, () => this.settings.inkSubfolder);
+    const dir = this.manifest.dir ?? `${this.app.vault.configDir}/plugins/${this.manifest.id}`;
+    this.localOcr = new LocalRecognizer(this.app.vault.adapter, dir, () => lexiconLanguages(this.settings.localLanguage, getLanguage()));
     this.ocr = new OcrService(
       this.app.vault.adapter,
-      `${this.manifest.dir ?? `${this.app.vault.configDir}/plugins/${this.manifest.id}`}/ocr-cache.json`,
+      `${dir}/ocr-cache.json`,
       () => this.settings,
       () => this.saveSettings(),
+      this.localOcr,
     );
     this.sync = new SyncEngine(
       this.app,
@@ -145,6 +151,10 @@ export default class InkNotebookPlugin extends Plugin {
       window.setTimeout(() => void this.processQueue(), 2000);
     });
     this.registerInterval(window.setInterval(() => void this.processQueue(), 5 * 60 * 1000));
+    // what was read is saved some seconds later: on a tablet, save it when the app goes to the background, where the system may end it
+    this.registerDomEvent(document, "visibilitychange", () => {
+      if (document.hidden && Platform.isMobile) void this.ocr.flush();
+    });
 
     this.app.workspace.onLayoutReady(() => void this.onLayoutReady());
   }
@@ -153,13 +163,14 @@ export default class InkNotebookPlugin extends Plugin {
     this.fastInk?.destroy();
     this.bookmarks?.removeAll();
     removeEinkClasses();
-    for (const t of this.inkTimers.values()) window.clearTimeout(t);
+    for (const t of [...this.inkTimers.values(), ...this.readTimers.values()]) window.clearTimeout(t);
+    this.localOcr?.stop();
     void this.ocr?.flush();
     this.images?.clear();
   }
 
   private async onLayoutReady(): Promise<void> {
-    await this.ocr.loadCache();
+    await Promise.all([this.ocr.loadCache(), this.localOcr.check()]);
     this.bookmarks.refreshAll();
     this.detectClosedDrawings();
     if (!this.settings.setupDone) window.setTimeout(() => new SetupWizard(this).open(), 800);
@@ -212,6 +223,7 @@ export default class InkNotebookPlugin extends Plugin {
   /** Called by ink views on every change. */
   inkChanged(file: TFile): void {
     for (const fn of [...this.inkListeners]) fn(file.path);
+    this.readAhead(file, 1200);
     // optionally transcribe while writing
     if (!this.settings.autoTranscribe || !this.pairs.textFor(file)) return;
     const prev = this.inkTimers.get(file.path);
@@ -223,6 +235,40 @@ export default class InkNotebookPlugin extends Plugin {
         void this.sync.syncInkToText(file, { network: true }).catch((e) => console.warn("Ink Notebook: auto transcription failed", e));
       }, 6000),
     );
+  }
+
+  /**
+   * On-device recognition reads along: the page being written is read in the
+   * background whenever the pen rests (and all pages when a notebook opens), so
+   * the text is there when the text page is opened.
+   */
+  readAhead(file: TFile, delayMs: number, allPages = false): void {
+    if (!this.ocr.isLocal || !this.ocr.configured()) return;
+    window.clearTimeout(this.readTimers.get(file.path));
+    const read = async () => {
+      this.readTimers.delete(file.path);
+      const surface = () => findInkView(this, file)?.surface;
+      const done = new Set<string>();
+      for (;;) {
+        // the page in sight first
+        const s = surface();
+        const page = [s?.page, ...(allPages ? (s?.file.doc.pages ?? []) : [])].find((p) => p && !done.has(p.id));
+        if (!page) return;
+        done.add(page.id);
+        await this.sync.readAhead(page);
+      }
+    };
+    this.readTimers.set(
+      file.path,
+      window.setTimeout(() => void read().catch((e) => console.warn("Ink Notebook: reading ahead failed", e)), delayMs),
+    );
+  }
+
+  /** The recognition engine, its languages or its model changed. */
+  recognitionChanged(): void {
+    this.localOcr.stop();
+    for (const v of this.inkViews()) if (v.file) this.readAhead(v.file, 500, true);
+    void this.processQueue();
   }
 
   setBusy(file: TFile, busy: boolean): void {
@@ -252,7 +298,7 @@ export default class InkNotebookPlugin extends Plugin {
   }
 
   ocrConfigured(): boolean {
-    return isOcrConfigured(this.settings);
+    return this.ocr.configured();
   }
 
   selectionToText(view: InkView): Promise<void> {
@@ -330,7 +376,7 @@ export default class InkNotebookPlugin extends Plugin {
       if (verbose) new Notice("No pages are waiting for transcription.");
       return;
     }
-    if (!isOnline()) {
+    if (!this.ocr.available()) {
       if (verbose) new Notice("You are offline – the pages will be transcribed when you are back online.");
       return;
     }
@@ -344,7 +390,8 @@ export default class InkNotebookPlugin extends Plugin {
           continue;
         }
         try {
-          const r = await this.sync.syncInkToText(file, { network: true });
+          // on this device nobody waits for it, however long the notebook is
+          const r = await this.sync.syncInkToText(file, { network: true, timeoutMs: this.ocr.isLocal ? 15 * 60 * 1000 : undefined });
           if (r.text && r.pending === 0) done++;
           if (r.status === "offline") break;
         } catch (e) {

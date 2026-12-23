@@ -7,6 +7,7 @@ import { INK_FRONTMATTER_KEY, serializeInkFile, withInkFrontmatter } from "../co
 import { FM_DRAWING_TO_TEXT, INK_SUFFIX } from "./pairs";
 import { FolderPickModal, TextPromptModal } from "./modals";
 import { PaperPickerModal } from "./paperPicker";
+import { LOCAL_FLIP_WAIT_SEC } from "../settings";
 import { findInkView, INK_VIEW_TYPE, InkView } from "./inkView";
 
 /**
@@ -51,11 +52,14 @@ export class PageSwitcher {
     let textFile: TFile | null = null;
     try {
       if (view) await view.save();
-      const result = await this.plugin.sync.syncInkToText(drawing, { network: true, createText: true });
+      // read on this device, a page is ready within seconds; a long notebook nobody read yet goes on in the background
+      const timeoutMs = this.plugin.ocr.isLocal ? Math.min(LOCAL_FLIP_WAIT_SEC, this.plugin.settings.transcribeTimeoutSec) * 1000 : undefined;
+      const result = await this.plugin.sync.syncInkToText(drawing, { network: true, createText: true, timeoutMs });
       textFile = result.text;
       if (result.pending > 0 && (result.status === "partial" || result.status === "error")) {
         // the service was too slow (or hiccuped): keep going in the background and update the page soon
-        window.setTimeout(() => void this.plugin.processQueue(), 4000);
+        if (this.plugin.ocr.isLocal && result.status === "partial") void this.plugin.ocr.settled().then(() => this.plugin.processQueue());
+        else window.setTimeout(() => void this.plugin.processQueue(), 4000);
       }
     } catch (e) {
       this.reportError("Could not update the text page", e);

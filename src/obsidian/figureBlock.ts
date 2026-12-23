@@ -42,17 +42,26 @@ export function parseFigure(source: string): FigureSpec | null {
   return { kind, id: map.get(kind) ?? "", file: map.get("file") || undefined, width: Number.isFinite(width) ? width : undefined, labels: map.get("labels") };
 }
 
-/** Parsed notebooks of files that are not open, by path (with the mtime they were read at). */
-const fileCache = new Map<string, { mtime: number; ink: InkFile }>();
+/** Parsed notebooks of files that are not open, by path (with the mtime they were read at). Figures that appear together share one read. */
+const fileCache = new Map<string, { mtime: number; ink: Promise<InkFile> }>();
 
 async function loadInk(plugin: InkNotebookPlugin, file: TFile): Promise<InkFile> {
   const live = plugin.liveInk(file);
   if (live) return live;
-  const hit = fileCache.get(file.path);
-  if (hit && hit.mtime === file.stat.mtime) return hit.ink;
-  const ink = parseInkFile(await plugin.app.vault.cachedRead(file));
-  fileCache.set(file.path, { mtime: file.stat.mtime, ink });
-  if (fileCache.size > 30) fileCache.delete(fileCache.keys().next().value as string);
+  let entry = fileCache.get(file.path);
+  if (!entry || entry.mtime !== file.stat.mtime) {
+    const read = { mtime: file.stat.mtime, ink: plugin.app.vault.cachedRead(file).then(parseInkFile) };
+    entry = read;
+    fileCache.set(file.path, read);
+    if (fileCache.size > 30) fileCache.delete(fileCache.keys().next().value as string);
+    // a failed read is tried again the next time
+    read.ink.catch(() => {
+      if (fileCache.get(file.path) === read) fileCache.delete(file.path);
+    });
+  }
+  const ink = await entry.ink;
+  // figures that waited for the same notebook are drawn one by one, so that they do not hold up the window together
+  await new Promise((r) => window.setTimeout(r, 0));
   return ink;
 }
 

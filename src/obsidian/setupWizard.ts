@@ -81,9 +81,9 @@ export class SetupWizard extends Modal {
     // ---- Step 2: handwriting recognition ----
     const step2 = this.step(contentEl, "2", "Handwriting → text (optional)");
     step2.createEl("p", {
-      text: "Without it, your handwriting is shown as a picture on the text page. Offline, pages are queued and transcribed when you're back online.",
+      text: "Without it, your handwriting is shown as a picture on the text page. It can be read on this device, or by Azure (then pages written offline are transcribed when you're back online).",
     });
-    renderRecognitionSettings(step2, this.plugin);
+    renderRecognitionSettings(step2.createDiv(), this.plugin);
 
     // ---- Step 3: pages ----
     const step3 = this.step(contentEl, "3", "Your pages");

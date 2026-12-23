@@ -22,7 +22,7 @@ It needs Linux x86-64 with `apt-get`, Python 3.10+ and Node 20+; no root.
 ## 2. Run tests
 
 ```bash
-robot/bin/run                                       # everything, about 5 minutes
+robot/bin/run                                       # everything, about 11 minutes
 robot/bin/run -i smoke                              # a quick check that the environment and plugin work
 robot/bin/run -i smoke -i core                      # what CI runs on pull requests
 robot/bin/run robot/suites/60_transcription.robot   # one area
@@ -46,6 +46,7 @@ Pick the suites for what changed:
 | pages, paper, overview, page turns | `40_pages` |
 | saving, the file format, migration, embeds | `50_files` |
 | transcription, the text page, Azure | `60_transcription`, `61_recognition_errors` |
+| recognition on the device (`core/handwriting`, `localRecognizer.ts`, the worker) | `62_on_device`, `D1_boox_on_device` (both also with `--offline`) |
 | PDF and image annotation, export | `70_pdf` |
 | arXiv / Hugging Face papers | `80_papers` |
 | flowcharts, libraries, Mermaid | `90_diagrams` |

@@ -4,6 +4,8 @@ import type { Rect } from "./geometry";
 export interface OcrWord {
   text: string;
   confidence: number;
+  /** Certainly a word: read clearly, and in the word list of the language (on-device recognition only). */
+  known?: boolean;
   box: Rect;
 }
 
