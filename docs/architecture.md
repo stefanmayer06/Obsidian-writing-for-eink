@@ -318,7 +318,7 @@ flowchart LR
 
 ```mermaid
 flowchart TD
-  U["Next writing area (OCR unit)"] --> U0{"Anything to read?"}
+  U["Next writing area (OCR unit, planOcrUnits)"] --> U0{"Anything to read?"}
   U0 -- "no, only lines" --> NX["Skip"]
   U0 -- yes --> C{"In the cache?<br/>key changes when one of its strokes changes"}
   C -- yes --> HIT["Use the cached lines · free"]
@@ -346,11 +346,13 @@ flowchart TD
 
 ### On this device
 
-`OcrService.readUnits`, `LocalRecognizer` (`src/obsidian/localRecognizer.ts`), the worker (`src/worker/handwriting.ts`) and `src/core/handwriting`. The model reads one line at a time, so a writing area is split into lines first; the result has the same form as Azure's, and everything after it is the same.
+`OcrService.readPages`, `LocalRecognizer` (`src/obsidian/localRecognizer.ts`), the worker (`src/worker/handwriting.ts`) and `src/core/handwriting`. The model reads one line at a time, so the writing of a page is split into lines first; the result has the same form as Azure's, and everything after it is the same.
 
 ```mermaid
 flowchart TD
-  U["Writing areas of the page"] --> SEG["planLines: strokes → lines<br/>runs in writing order, joined along the line;<br/>dots and accents go to their line"]
+  U["Next page<br/>(the window does its work in between)"] --> K{"Unchanged, and all lines read?"}
+  K -- yes --> HIT
+  K -- no --> SEG["planLines: strokes → lines<br/>runs in writing order, joined along the line;<br/>dots and accents go to their line"]
   SEG --> C{"Line in the cache?<br/>key: the shape of its ink, not its place"}
   C -- yes --> HIT["Move the cached words to where the line is now"]
   C -- no --> M{"Model on this device?"}

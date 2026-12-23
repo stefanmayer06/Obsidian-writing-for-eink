@@ -1,7 +1,7 @@
 import { App, Notice, TFile } from "obsidian";
 import { classifyScene, DEFAULT_CLASSIFY_OPTIONS } from "../core/classify";
 import { DEFAULT_LAYOUT_OPTIONS, layoutTranscript, type TranscriptBlock } from "../core/layout";
-import { isInkStroke, planOcrUnits } from "../core/rasterPlan";
+import { isInkStroke } from "../core/rasterPlan";
 import { planRegions } from "../core/regions";
 import { mergeTranscript, parseNote, stripMarkers, writeRegion } from "../core/transcript";
 import { classifyOptionsFor, type InkSettings } from "../settings";
@@ -139,7 +139,7 @@ export class SyncEngine {
     const { elements } = inkScene({ pages: [page] }, { regions: [], handLinks: {} });
     const strokes = elements.filter((e) => isInkStroke(e));
     if (strokes.length === 0) return;
-    await this.ocr.recognizeUnits(planOcrUnits(strokes, 150), new Map(elements.map((e) => [e.id, e] as const)), { network: true, deadline: Date.now() + 60000 });
+    await this.ocr.recognize(strokes, new Map(elements.map((e) => [e.id, e] as const)), { network: true, deadline: Date.now() + 60000 });
   }
 
   private async doInkToText(drawing: TFile, opts: InkToTextOptions): Promise<InkToTextResult> {
@@ -160,9 +160,8 @@ export class SyncEngine {
 
       // 1. handwriting recognition
       const strokes = elements.filter((e) => isInkStroke(e) && !getInkData(e));
-      const units = planOcrUnits(strokes, 150);
       const byId = new Map(elements.map((e) => [e.id, e] as const));
-      const outcome = await this.ocr.recognizeUnits(units, byId, {
+      const outcome = await this.ocr.recognize(strokes, byId, {
         network: opts.network,
         deadline: Date.now() + (opts.timeoutMs ?? settings.transcribeTimeoutSec * 1000),
       });

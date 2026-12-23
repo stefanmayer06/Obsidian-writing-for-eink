@@ -1,22 +1,28 @@
 import { absolutePoints, containsPoint, elementRect, unionAll, type Pt, type Rect } from "../geometry";
+import { shortHash } from "../hash";
 import type { OcrLine, OcrWord } from "../ocrTypes";
+import { strokeSignature } from "../rasterPlan";
 import type { SceneElement } from "../scene";
 import type { LineWord } from "./protocol";
 import { segmentLines } from "./segment";
 
-/** One line of handwriting to be read on this device. */
-export interface LinePlan {
+/** A line of handwriting on a page. */
+export interface LineRef {
   strokeIds: string[];
   /**
    * Names the line by its ink alone – not by where it is or which strokes it is
    * made of – so a line is read once, however the page around it changes.
    */
   key: string;
+  /** Where the line is on its page. */
+  origin: Pt;
+}
+
+/** The same with its ink, to be read. */
+export interface LinePlan extends LineRef {
   /** The ink with the slope of the line taken out, [x, y, …] per stroke, from the line's origin. */
   strokes: Float32Array[];
   minHeight: number;
-  /** Where the line is in the scene. */
-  origin: Pt;
 }
 
 /** Two 32-bit hashes of the ink. Points are taken as the file stores them (tenths of a unit on their page), so saving does not change the key. */
@@ -41,44 +47,60 @@ function inkKey(strokes: ReadonlyArray<ReadonlyArray<Pt>>, page: Pt): string {
   return (a >>> 0).toString(36) + (b >>> 0).toString(36);
 }
 
-/** The lines of handwriting of the strokes, page by page. */
-export function planLines(strokes: ReadonlyArray<SceneElement>, pages: ReadonlyArray<Rect>): LinePlan[] {
+/** The strokes of every page with writing, and where the page is in the scene. */
+export function strokesByPage(strokes: ReadonlyArray<SceneElement>, pages: ReadonlyArray<Rect>): { at: Pt; strokes: SceneElement[] }[] {
   const groups = new Map<number, SceneElement[]>();
   for (const s of strokes) {
-    const r = elementRect(s);
-    const mid = { x: r.x + r.w / 2, y: r.y + r.h / 2 };
-    const page = pages.findIndex((p) => containsPoint(p, mid));
+    const [x, y] = s.points?.[0] ?? [0, 0];
+    let page = pages.findIndex((p) => containsPoint(p, { x: s.x + x, y: s.y + y }));
+    if (page < 0) {
+      // begun beside the page
+      const r = elementRect(s);
+      page = pages.findIndex((p) => containsPoint(p, { x: r.x + r.w / 2, y: r.y + r.h / 2 }));
+    }
     const g = groups.get(page);
     if (g) g.push(s);
     else groups.set(page, [s]);
   }
-  const out: LinePlan[] = [];
-  for (const [page, group] of [...groups].sort((a, b) => a[0] - b[0])) {
-    const points = group.map((s) => absolutePoints(s));
-    const { lines, size } = segmentLines(points);
-    for (const line of lines) {
-      const origin = points[line.strokes[0]][0];
-      const length = Math.hypot(1, line.slope);
-      const cos = 1 / length;
-      const sin = line.slope / length;
-      const level = line.strokes.map((i) => {
-        const flat = new Float32Array(points[i].length * 2);
-        points[i].forEach((p, k) => {
-          const x = p.x - origin.x;
-          const y = p.y - origin.y;
-          flat[2 * k] = x * cos + y * sin;
-          flat[2 * k + 1] = y * cos - x * sin;
-        });
-        return flat;
+  return [...groups].sort((a, b) => a[0] - b[0]).map(([page, g]) => ({ at: pages[page] ?? { x: 0, y: 0 }, strokes: g }));
+}
+
+/** Changes when a stroke of the page changes, but not with the place of the page in the scene. */
+export function pageSignature(strokes: ReadonlyArray<SceneElement>, at: Pt): string {
+  const sig = strokes.map((s) => strokeSignature({ ...s, x: s.x - at.x, y: s.y - at.y })).join("|");
+  return shortHash(sig, 8) + shortHash(`${sig}#`, 8);
+}
+
+/** The lines of handwriting among the strokes of a page. */
+export function planLines(strokes: ReadonlyArray<SceneElement>, at: Pt): LinePlan[] {
+  const points = strokes.map((s) => absolutePoints(s));
+  const { lines, size } = segmentLines(points);
+  return lines.map((line) => {
+    const origin = points[line.strokes[0]][0];
+    const length = Math.hypot(1, line.slope);
+    const cos = 1 / length;
+    const sin = line.slope / length;
+    const level = line.strokes.map((i) => {
+      const flat = new Float32Array(points[i].length * 2);
+      points[i].forEach((p, k) => {
+        const x = p.x - origin.x;
+        const y = p.y - origin.y;
+        flat[2 * k] = x * cos + y * sin;
+        flat[2 * k + 1] = y * cos - x * sin;
       });
-      const key = inkKey(
+      return flat;
+    });
+    return {
+      strokeIds: line.strokes.map((i) => strokes[i].id),
+      key: inkKey(
         line.strokes.map((i) => points[i]),
-        pages[page] ?? { x: 0, y: 0 },
-      );
-      out.push({ strokeIds: line.strokes.map((i) => group[i].id), key, strokes: level, minHeight: 1.3 * size, origin });
-    }
-  }
-  return out;
+        at,
+      ),
+      origin: { x: origin.x - at.x, y: origin.y - at.y },
+      strokes: level,
+      minHeight: 1.3 * size,
+    };
+  });
 }
 
 /**

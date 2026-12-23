@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import type { Pt } from "../src/core/geometry";
 import { decodeLine, Lexicon } from "../src/core/handwriting/ctc";
-import { lineFromWords, moveLine, planLines } from "../src/core/handwriting/lines";
+import { lineFromWords, moveLine, pageSignature, planLines, strokesByPage } from "../src/core/handwriting/lines";
 import { lexiconLanguages, PACK_BYTES, PACK_FILE, PACK_LANGUAGES, PACK_SHA256, PACK_URLS, readPack } from "../src/core/handwriting/pack";
 import { LINE_HEIGHT, rasterizeLine } from "../src/core/handwriting/raster";
 import { segmentLines } from "../src/core/handwriting/segment";
@@ -144,25 +144,40 @@ describe("lines of a page", () => {
   const writing = (y: number, dx = 0) => range(0, 8).map((i) => stroke(`s${y}-${i}`, 100 + dx + i * 20, y, 14, 20));
 
   it("names a line by its ink, not by its place or the strokes' ids", () => {
-    const [a] = planLines(writing(100), [page]);
-    const [b] = planLines(writing(500, 37), [page]);
+    const [a] = planLines(writing(100), page);
+    const [b] = planLines(writing(500, 37), page);
     expect(b.key).toBe(a.key);
     expect(b.origin).toEqual({ x: a.origin.x + 37, y: a.origin.y + 400 });
   });
 
+  it("gives a page the same signature wherever it is in the notebook, until a stroke changes", () => {
+    const a = pageSignature(writing(100), page);
+    const moved = writing(100).map((s) => ({ ...s, y: s.y + 3000 }));
+    expect(pageSignature(moved, { x: 0, y: 3000 })).toBe(a);
+    expect(pageSignature(writing(100).slice(1), page)).not.toBe(a);
+    expect(pageSignature([...writing(100).slice(1), stroke("s100-0", 101, 100, 14, 20)], page)).not.toBe(a);
+  });
+
   it("gives changed ink another name, and only that line", () => {
-    const before = planLines([...writing(100), ...writing(200)], [page]);
-    const after = planLines([...writing(100), ...writing(200), stroke("new", 262, 200, 14, 20)], [page]);
+    const before = planLines([...writing(100), ...writing(200)], page);
+    const after = planLines([...writing(100), ...writing(200), stroke("new", 262, 200, 14, 20)], page);
     expect(after).toHaveLength(2);
     expect(after[0].key).toBe(before[0].key);
     expect(after[1].key).not.toBe(before[1].key);
   });
 
-  it("keeps the lines of different pages apart", () => {
+  it("keeps the strokes of different pages apart", () => {
     const right = { x: 1000, y: 0, w: 1000, h: 1400 };
-    const plans = planLines([...writing(100), ...writing(100, 1000).map((s) => ({ ...s, id: `r${s.id}` }))], [page, right]);
-    expect(plans.map((p) => p.strokeIds.length)).toEqual([8, 8]);
-    expect(plans[1].key).toBe(plans[0].key);
+    // begun beside the page, most of it on the page
+    const early = stroke("early", 1995, 700, -300, 20);
+    const groups = strokesByPage([...writing(100, 1000).map((s) => ({ ...s, id: `r${s.id}` })), ...writing(100), { ...early, x: 2005 }], [page, right]);
+    expect(groups.map((g) => [g.at.x, g.strokes.length])).toEqual([
+      [0, 8],
+      [1000, 9],
+    ]);
+    const [a, b] = groups.map((g) => planLines(g.strokes.slice(0, 8), g.at)[0]);
+    expect(b.key).toBe(a.key);
+    expect(b.origin).toEqual(a.origin);
   });
 
   it("gives every word the box of its ink and moves lines", () => {

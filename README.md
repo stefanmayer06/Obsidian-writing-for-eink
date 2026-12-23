@@ -228,7 +228,7 @@ Handwriting recognition is optional. Without it, the text page shows your handwr
 
 Your handwriting never leaves the device: there is no account, no key and no limit. It is read in the background while the pen rests and when you open a notebook, so the text is usually ready when you flip. Each line is read only once, until you change it. If a long notebook was not read yet, the text page opens after three seconds and fills in when the rest is ready.
 
-How well does it read? In tests with 200 lines of English pen writing by many people, about 1 word in 5 had a mistake. A very tidy script font is read almost without mistakes, so clear writing helps a lot. German did clearly worse: in a test with 156 scanned lines in small, compact hands, about 6 words in 10 had a mistake. Chinese, Japanese, Korean, Cyrillic, Greek and other scripts are not read. If it does not cope with your writing, try Azure.
+How well does it read? In tests with 400 lines of English pen writing by many people, about 1 word in 4 had a mistake. A very tidy script font is read almost without mistakes, so clear writing helps a lot. German did clearly worse: in a test with 156 scanned lines in small, compact hands, about 6 words in 10 had a mistake. Chinese, Japanese, Korean, Cyrillic, Greek and other scripts are not read. If it does not cope with your writing, try Azure.
 
 The model is a file of about 11 MB in the plugin's folder (`handwriting-1.pack`). **Remove** in the settings deletes it.
 

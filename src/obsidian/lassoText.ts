@@ -5,7 +5,7 @@ import { addItems, newId, removeItems, type Page } from "../core/ink/model";
 import { isMarker } from "../core/ink/pens";
 import { inkScene } from "../core/ink/scene";
 import { itemsBounds } from "../core/ink/transform";
-import { isInkStroke, planOcrUnits } from "../core/rasterPlan";
+import { isInkStroke } from "../core/rasterPlan";
 import { measureTextHeight } from "../ink/render";
 import type { InkView } from "./inkView";
 
@@ -29,8 +29,7 @@ export async function selectionToText(plugin: InkNotebookPlugin, view: InkView):
     const only: Page = { ...page, strokes, texts: [], images: [], links: [], figures: [] };
     const { elements } = inkScene({ pages: [only] }, { regions: [], handLinks: {} });
     const inkEls = elements.filter((e) => isInkStroke(e));
-    const units = planOcrUnits(inkEls, 150);
-    const outcome = await plugin.ocr.recognizeUnits(units, new Map(elements.map((e) => [e.id, e] as const)), { network: true, deadline: Date.now() + 60000 });
+    const outcome = await plugin.ocr.recognize(inkEls, new Map(elements.map((e) => [e.id, e] as const)), { network: true, deadline: Date.now() + 60000 });
     notice.hide();
     if (outcome.lines.length === 0) {
       new Notice(outcome.error ? `Could not recognise the handwriting: ${outcome.error}` : "No handwriting was recognised.", 6000);
