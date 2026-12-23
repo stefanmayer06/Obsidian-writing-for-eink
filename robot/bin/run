@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+# See robot/README.md – robot/bin/run --help
+ROBOT=$(cd "$(dirname "$0")/.." && pwd)
+PY="$ROBOT/.env/venv/bin/python"
+[ -x "$PY" ] || { echo "The test environment is not set up yet: run robot/bin/setup" >&2; exit 1; }
+PYTHONPATH="$ROBOT/libraries${PYTHONPATH:+:$PYTHONPATH}" exec "$PY" -m inkenv.cli run "$@"

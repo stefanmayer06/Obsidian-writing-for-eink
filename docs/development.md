@@ -5,7 +5,8 @@ This page is for people who build, test or release Ink Notebook. How to use the 
 - Diagrams of every flow – writing, transcription, the text page, files, PDFs, arXiv, libraries: [`architecture.md`](architecture.md)
 - Instant ink on Boox, the plan and its status: [`boox-fast-ink-plan.md`](boox-fast-ink-plan.md)
 - The Ink Notebook Bridge app (Android): [`../android/README.md`](../android/README.md)
-- End-to-end tests in the real Obsidian app, the README screenshots and the promo video: [`../e2e/README.md`](../e2e/README.md)
+- End-to-end tests in the real Obsidian app (Robot Framework, also playing a Boox with the Bridge): [`../robot/README.md`](../robot/README.md)
+- The README screenshots and the promo video: [`../e2e/README.md`](../e2e/README.md)
 
 ## Build and test
 
@@ -18,7 +19,7 @@ npm run harness   # the pen engine in a plain browser page, driven with real pen
 
 The pure logic (the ink model, file format, pens, erasers, shapes, OCR parsing, classification, layout, transcript merging, PDF maths, the instant ink messages) lives in `src/core` and is covered by unit tests; the pen engine and its toolbar (DOM only) are in `src/ink`; the Obsidian integration is in `src/obsidian`.
 
-`e2e/` contains end-to-end tests that run the plugin inside the real Obsidian desktop app, write on ink pages with real pen events and use a fake Azure server (see `e2e/README.md`). `dev/fastink-e2e.cjs` runs the plugin's instant ink code in Chromium against the Bridge app's real control code on the JVM (see `android/README.md`).
+`robot/` holds the end-to-end tests: Robot Framework suites that run the plugin built from the working tree inside the real Obsidian app (headless, no root needed), write on ink pages with real pen and touch events, and use stand-ins for Azure, arXiv and Hugging Face. They play the desktop, Obsidian's tablet layout and a Boox, where the plugin's instant ink talks to the Bridge app's real control code on the JVM. `robot/bin/setup` builds the environment once; `robot/bin/run` runs the suites; `robot/bin/env up` keeps an environment running to explore. See `robot/README.md`.
 
 The Bridge app is built with Gradle:
 

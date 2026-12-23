@@ -100,11 +100,12 @@ val packPlugin = tasks.register<Sync>("packPlugin") {
 android.sourceSets.getByName("main").assets.srcDir(pluginAssets)
 tasks.named("preBuild") { dependsOn(packPlugin) }
 
-// The unit test classpath, for running the Bridge without Android in the end-to-end test (dev/fastink-e2e.cjs)
+// The unit test classpath, for running the Bridge without Android in the Robot tests (robot/, profile boox).
+// It builds what is on it: the test classes and the app's own classes (a jar).
 afterEvaluate {
     tasks.register("writeTestClasspath") {
         val test = tasks.named<Test>("testDebugUnitTest")
-        dependsOn("compileDebugUnitTestKotlin")
+        dependsOn("compileDebugUnitTestKotlin", "bundleDebugClassesToRuntimeJar")
         val out = layout.buildDirectory.file("test-classpath.txt")
         doLast { out.get().asFile.writeText(test.get().classpath.asPath) }
     }
