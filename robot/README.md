@@ -49,6 +49,7 @@ robot/bin/run -i smoke -i core                 # by tag (what CI runs on pull re
 robot/bin/run robot/suites/60_transcription.robot
 robot/bin/run -t "Scribbling*"                 # one test, by name
 robot/bin/run --profile tablet robot/suites/20_pen_tools.robot   # a desktop suite on another device
+robot/bin/run --offline -i on-device           # recognition on the device, in a sandbox without a network
 ```
 
 Each run first builds the plugin (and the Bridge, about a second if nothing changed); `--no-build` skips that.
@@ -56,6 +57,11 @@ Every suite gets a fresh environment and vault. Results go to `robot/results/<ti
 the newest run). `log.html` has every keyword, the screenshots, and for a failed test: a screenshot, the
 page errors, the vault files it changed and the page's state. Tests tagged `known-issue` (a known bug) are
 skipped while they fail, and show up once the bug is fixed.
+
+`--offline` runs the suites in a network of their own that has localhost and nothing else (it needs unprivileged
+user namespaces, and works for suites that download nothing else). `D1_boox_on_device` reads a page of somebody's
+real handwriting if it gets one: `--variable INK_LINES:lines.json`, with
+`[{"text": "…", "strokes": [[[x, y], …], …]}, …]`. The repository has none: such data sets have their own licences.
 
 ## A live environment to explore
 
@@ -95,12 +101,14 @@ In Obsidian's window, `window.__t` has helpers: `plugin()`, `view()`, `surface()
 | `50_files` | 7 | reload of the plugin and restart of Obsidian, Open as Markdown, embeds, converting Excalidraw pages |
 | `60_transcription` | 13 | flipping to the text page: paragraphs, lists, links, text boxes, live figures; typed notes on the ink page |
 | `61_recognition_errors` | 6 | Azure failing or refusing the key, the queue and its retry, recognition not set up |
+| `62_on_device` | 15 | handwriting read by the device's own model (the real one): settings, the download, only changed lines read again, restart, drawings, lasso, no requests; back to Azure |
 | `70_pdf` | 7 | annotating a PDF (rotated pages), pen and highlighter on it, exporting the annotated PDF and the notebook |
 | `80_papers` | 10 | arXiv and Hugging Face: popular papers, search, import, opening again, adding a paper's pages |
 | `90_diagrams` | 14 | flowchart shapes, attached arrows, fill, labels, My library, Excalidraw libraries, Mermaid diagrams |
 | `B0_settings_setup` | 7 | the settings tab (shown, changed, saved, Test connection), the setup assistant on the first run |
 | `C0_tablet_eink` | 6 | the tablet layout with the e-ink look: the toolbar fits, cards and menus, writing and flipping |
 | `D0_instant_ink` | 26 | (boox) the plugin ⇄ Bridge loop: placement, area, parts left out, pens, zoom, presses, dialogs and sidebars, missed strokes, hold to snap, the lease |
+| `D1_boox_on_device` | 10 | (boox) a whole notebook read on the device while the pen writes with instant ink, also with busy processors; real handwriting if given |
 | `E0_lifecycle_perf` | 5 | the pen's speed on a full page, turning to it; turning the plugin off and on again |
 
 Tags: `smoke`, `core` (the fast set CI runs on pull requests), and one per area (`pen`, `pdf`, `boox`, `perf` …).
@@ -140,6 +148,8 @@ The keyword libraries in `libraries/`:
   libraries, Mermaid, PDFs, settings, the queue.
 - `Bridge`: what the firmware is asked (`Wait For Firmware Request    m.armed && m.exclude.length === 0`),
   the firmware's pen reader, strokes the firmware draws or misses.
+- `OnDevice`: recognition on the device with its real model: readable handwriting (a script font), what was
+  read and how correctly, the pen's delay, long blocks, busy processors, requests made, the network cut.
 - `Services`: the mock Azure (texts to return, `mode=500` or `mode=401`) and the mock arXiv's requests.
 
 The keyword documentation is available as HTML, for example:
@@ -157,7 +167,7 @@ Notes:
 
 - `inkenv/environment.py` makes the vault (the plugin's files, test settings, the `test-hooks` plugin), and starts
   the mock Azure (`e2e/scripts/mock-azure.mjs`), the mock arXiv / Hugging Face (`mocks/mock-papers.mjs`), the
-  Bridge's host and Obsidian. Ports: DevTools 9250, Azure 18765, arXiv 18769, the Bridge 47613 (the plugin's).
+  Bridge's host and Obsidian. Ports: DevTools 9250, Azure 18765, arXiv 18769, the model's download 18770, the Bridge 47613 (the plugin's).
   If one is taken, it says so.
 - `fixtures/plugins/test-hooks` loads before Ink Notebook and plays the device (Platform flags, user agent,
   screen positions of events). It also exposes `__obsidian` and `__t`, and collects page errors.
@@ -173,4 +183,6 @@ Notes:
 - Android's WebView and the Boox firmware are played, not run: the event quirks are reproduced and the firmware is
   a report. What only a Boox shows (the firmware drawing) still needs a Boox.
 - Azure, arXiv and Hugging Face are stand-ins.
+- The processor is this computer's: how long a Boox takes to read a line, only a Boox can say. `D1_boox_on_device`
+  also runs with other programs on every core, which is only a rough stand-in for a slower device.
 - Screenshots come from a headless compositor: good for the log and for layout, not for pixel baselines.
