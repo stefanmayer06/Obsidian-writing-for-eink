@@ -1,16 +1,97 @@
 import type InkNotebookPlugin from "../main";
+import { Notice } from "obsidian";
 import { normalizeEndpoint } from "../core/azureParse";
+import { PACK_BYTES, PACK_LANGUAGES } from "../core/handwriting/pack";
 import { testImagePng } from "./azureClient";
 import { positiveInt, renderSettingItems, settingStore, trimmed, type InkSetting } from "./settingItems";
 
 export const AZURE_PORTAL_URL = "https://portal.azure.com/#create/Microsoft.CognitiveServicesComputerVision";
 export const README_URL = "https://github.com/stefanmayer06/Obsidian-writing-for-eink#readme";
 
+interface RecognitionOptions {
+  /** Show every setting of the engine. */
+  advanced?: boolean;
+  /** Draw the settings again: another engine has other settings. */
+  refresh: () => void;
+}
+
 /**
- * Handwriting recognition settings (Azure AI Vision with the user's own key),
- * shared by the settings tab and the setup assistant.
+ * Handwriting recognition settings (on this device, or Azure AI Vision with
+ * the user's own key), shared by the settings tab and the setup assistant.
  */
-export function recognitionItems(plugin: InkNotebookPlugin, opts: { advanced?: boolean } = {}): InkSetting[] {
+export function recognitionItems(plugin: InkNotebookPlugin, opts: RecognitionOptions): InkSetting[] {
+  const engine: InkSetting = {
+    name: "Read handwriting with",
+    desc: "On this device: private, free and offline, after one download; it reads English best. Azure AI Vision: sends pictures of your handwriting to Microsoft, with your own key.",
+    aliases: ["OCR", "handwriting", "offline", "local", "Azure"],
+    control: {
+      type: "dropdown",
+      key: "recognition",
+      options: { local: "This device (offline)", azure: "Azure AI Vision (online)" },
+      after: () => {
+        plugin.recognitionChanged();
+        opts.refresh();
+      },
+    },
+  };
+  return [engine, ...(plugin.settings.recognition === "local" ? localItems(plugin, opts) : azureItems(plugin, opts))];
+}
+
+function localItems(plugin: InkNotebookPlugin, opts: RecognitionOptions): InkSetting[] {
+  const local = plugin.localOcr;
+  const mb = Math.round(PACK_BYTES / 1e6);
+  const { lines, ms } = local.stats;
+  const speed = lines > 0 ? ` ${lines} line(s) read since Obsidian started, ${Math.round(ms / lines)} ms each.` : "";
+  return [
+    {
+      name: "Handwriting model",
+      desc: local.installed
+        ? `✓ On this device. Your handwriting is read here and never leaves it.${speed}`
+        : `Needs one download of ${mb} MB. After that no connection is used: your handwriting is read on this device and never leaves it.`,
+      aliases: ["download", "offline"],
+      render: (setting) => {
+        if (local.installed) {
+          setting.addButton((b) =>
+            b.setButtonText("Remove").onClick(async () => {
+              await local.remove();
+              opts.refresh();
+            }),
+          );
+          return;
+        }
+        setting.addButton((b) => {
+          const busy = () => b.setButtonText("Downloading…").setDisabled(true);
+          b.setButtonText(`Download (${mb} MB)`)
+            .setCta()
+            .onClick(async () => {
+              busy();
+              try {
+                await local.download();
+                new Notice("Handwriting is now read on this device.");
+                plugin.recognitionChanged();
+              } catch (e) {
+                new Notice(`Ink Notebook: ${e instanceof Error ? e.message : String(e)}`, 10000);
+              }
+              opts.refresh();
+            });
+          if (local.isDownloading) busy();
+        });
+      },
+    },
+    {
+      name: "Language of your notes",
+      desc: "Its words help with letters that are hard to read; automatic means Obsidian's language and English. Other languages with Latin letters are read too, without that help.",
+      control: {
+        type: "dropdown",
+        key: "localLanguage",
+        options: { auto: "Automatic", ...PACK_LANGUAGES },
+        after: () => plugin.recognitionChanged(),
+      },
+    },
+  ];
+}
+
+function azureItems(plugin: InkNotebookPlugin, opts: RecognitionOptions): InkSetting[] {
   const s = plugin.settings;
   const items: InkSetting[] = [
     {
@@ -122,5 +203,9 @@ export function recognitionItems(plugin: InkNotebookPlugin, opts: { advanced?: b
 
 /** The recognition settings for the setup assistant. */
 export function renderRecognitionSettings(container: HTMLElement, plugin: InkNotebookPlugin): void {
-  renderSettingItems(container, recognitionItems(plugin), settingStore(plugin));
+  const draw = () => {
+    container.empty();
+    renderSettingItems(container, recognitionItems(plugin, { refresh: draw }), settingStore(plugin));
+  };
+  draw();
 }

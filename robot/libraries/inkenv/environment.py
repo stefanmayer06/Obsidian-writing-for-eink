@@ -290,12 +290,16 @@ class Environment:
             if not _alive(pid):
                 raise EnvError(f"{name} has quit; the end of {self.logs / (name + '.log')}:\n{_log_tail(self.logs / (name + '.log'))}")
 
-    def restart_obsidian(self) -> None:
-        """Quit Obsidian and start it again with the same vault and settings."""
+    def restart_obsidian(self, killed: bool = False) -> None:
+        """Quit Obsidian (`killed`: end it without a warning, as Android does) and start it again with the
+        same vault and settings."""
         if not self.state:
             raise EnvError("no environment is running")
         launch = json.loads((paths.RUN / "obsidian-launch.json").read_text())
-        _kill(self.state.pids.get("obsidian"))
+        if killed:
+            os.killpg(self.state.pids["obsidian"], signal.SIGKILL)
+        else:
+            _kill(self.state.pids.get("obsidian"))
         _wait(lambda: not _http_ok(f"http://127.0.0.1:{self.state.cdp_port}/json/version"), 20, "Obsidian to quit")
         self.state.pids["obsidian"] = self._spawn("obsidian", launch["args"], env=launch["env"])
         self.state.save()

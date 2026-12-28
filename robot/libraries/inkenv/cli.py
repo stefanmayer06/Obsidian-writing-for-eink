@@ -12,11 +12,12 @@
     env logs [obsidian|azure|papers|bridge]               the end of a process's log
     env firmware                                          (boox) the Bridge's last firmware request
 
-    run [--profile P] [--reuse] [--no-build] [robot options] [suites…]
+    run [--profile P] [--reuse] [--no-build] [--offline] [robot options] [suites…]
         robot/bin/run                     every suite
         robot/bin/run -i smoke            by tag
         robot/bin/run robot/suites/20_pen_tools
         robot/bin/run --reuse -t "Erase*" use the environment `env up` started (fast, keeps it running)
+        robot/bin/run --offline -i on-device   in a sandbox without a way out: nothing could be sent
 """
 
 from __future__ import annotations
@@ -30,6 +31,14 @@ import time
 from pathlib import Path
 
 from . import paths
+
+
+#: Runs a command in a network of its own (Linux, unprivileged user namespaces) that has localhost and an
+#: interface that leads nowhere. That one only makes Obsidian believe it is online, until a suite takes it down.
+OFFLINE = """ip link set lo up &&
+{ ip link add "$INK_ROBOT_OFFLINE_IF" type dummy || ip link add "$INK_ROBOT_OFFLINE_IF" type veth peer name peer0; } &&
+ip addr add 10.9.9.2/24 dev "$INK_ROBOT_OFFLINE_IF" && ip link set "$INK_ROBOT_OFFLINE_IF" up &&
+ip route add default via 10.9.9.1 && exec "$@" """
 
 
 def _print(value) -> None:
@@ -124,6 +133,7 @@ def run_main(argv: list[str]) -> int:
     profile = None
     reuse = False
     build = True
+    offline = False
     rest: list[str] = []
     it = iter(argv)
     for x in it:
@@ -133,12 +143,17 @@ def run_main(argv: list[str]) -> int:
             reuse = True
         elif x == "--no-build":
             build = False
+        elif x == "--offline":
+            offline = True
         elif x in ("-h", "--help"):
             print(__doc__)
             return 0
         else:
             rest.append(x)
     paths.setup_info()  # set up?
+    if offline and reuse:
+        print("--offline starts its own environment: it cannot be used with --reuse", file=sys.stderr)
+        return 2
     if build and not reuse:
         from .environment import build_bridge, build_plugin
 
@@ -175,6 +190,9 @@ def run_main(argv: list[str]) -> int:
     if not has_target:
         cmd.append(str(paths.ROBOT / "suites"))
     env = {**os.environ, "INK_ROBOT_NO_BUILD": "1"}
+    if offline:
+        env["INK_ROBOT_OFFLINE_IF"] = "wlan0"
+        cmd = ["unshare", "--user", "--map-root-user", "--net", "bash", "-c", OFFLINE, "offline", *cmd]
     return subprocess.call(cmd, env=env)
 
 

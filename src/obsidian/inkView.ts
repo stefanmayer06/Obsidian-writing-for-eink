@@ -229,6 +229,7 @@ export class InkView extends TextFileView {
     const path = this.file?.path ?? "";
     const page = clear ? (this.plugin.lastPage.get(path) ?? 0) : this.surface.pageIndex;
     this.surface.load(parsed, { page, keepHistory: false });
+    if (this.file) this.plugin.readAhead(this.file, 800, true);
     this.toolbar.renderEnd();
     this.notes?.setFile(this.file);
   }

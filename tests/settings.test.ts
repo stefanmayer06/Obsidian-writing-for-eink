@@ -1,11 +1,17 @@
 import { describe, expect, it } from "vitest";
-import { isOcrConfigured, loadSettings } from "../src/settings";
+import { isAzureConfigured, loadSettings } from "../src/settings";
 
 describe("recognition settings", () => {
   it("is configured with an Azure endpoint and key", () => {
-    expect(isOcrConfigured(loadSettings({ azureEndpoint: "https://x.cognitiveservices.azure.com", azureKey: "k" }))).toBe(true);
-    expect(isOcrConfigured(loadSettings({ azureEndpoint: "https://x.cognitiveservices.azure.com" }))).toBe(false);
-    expect(isOcrConfigured(loadSettings({}))).toBe(false);
+    expect(isAzureConfigured(loadSettings({ azureEndpoint: "https://x.cognitiveservices.azure.com", azureKey: "k" }))).toBe(true);
+    expect(isAzureConfigured(loadSettings({ azureEndpoint: "https://x.cognitiveservices.azure.com" }))).toBe(false);
+    expect(isAzureConfigured(loadSettings({}))).toBe(false);
+  });
+
+  it("stays with Azure until recognition on the device is chosen", () => {
+    expect(loadSettings({}).recognition).toBe("azure");
+    expect(loadSettings({ recognition: "local", localLanguage: "de" })).toMatchObject({ recognition: "local", localLanguage: "de" });
+    expect(loadSettings({ recognition: "cloud", localLanguage: "xx" })).toMatchObject({ recognition: "azure", localLanguage: "auto" });
   });
 
   it("drops the settings of the removed Ink Notebook Cloud", () => {
@@ -13,7 +19,7 @@ describe("recognition settings", () => {
     expect(s).not.toHaveProperty("ocrProvider");
     expect(s).not.toHaveProperty("cloudLicenseKey");
     expect(s).not.toHaveProperty("cloudEndpoint");
-    expect(isOcrConfigured(s)).toBe(true);
+    expect(isAzureConfigured(s)).toBe(true);
   });
 
   it("marks uncertain words only when the user turned it on", () => {

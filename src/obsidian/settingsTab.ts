@@ -7,7 +7,7 @@ import { cleanSubfolder } from "../core/folders";
 import { PaperPickerModal } from "./paperPicker";
 import { SetupWizard } from "./setupWizard";
 import { recognitionItems } from "./recognitionSettings";
-import { DAILY_INK_OPTIONS } from "../settings";
+import { DAILY_INK_OPTIONS, LOCAL_FLIP_WAIT_SEC } from "../settings";
 import { dailyNoteSettings } from "./dailyNotes";
 import { BRIDGE_DOWNLOAD_URL, BRIDGE_START_URL } from "./fastInkBridge";
 import { BUILD_ID } from "../core/build";
@@ -311,7 +311,7 @@ export class InkSettingTab extends PluginSettingTab {
         type: "group",
         heading: "Handwriting recognition",
         items: [
-          ...recognitionItems(this.plugin, { advanced: true }),
+          ...recognitionItems(this.plugin, { advanced: true, refresh: () => this.refresh() }),
           toggle(
             "Mark uncertain words",
             "Highlight words the recognition is unsure about (==like this==) on the text page so they are easy to proofread – also words it read correctly but found hard to read. The highlights stay in the note until you remove them.",
@@ -319,12 +319,12 @@ export class InkSettingTab extends PluginSettingTab {
           ),
           toggle(
             "Transcribe while writing",
-            "Also update the text page a few seconds after you stop writing (uses more requests). Otherwise it updates when you open the text page or leave the ink page.",
+            `Also update the text page a few seconds after you stop writing${s.recognition === "azure" ? " (uses more requests)" : ""}. Otherwise it updates when you open the text page or leave the ink page.`,
             "autoTranscribe",
           ),
           {
             name: "Wait for recognition when flipping (seconds)",
-            desc: "If recognition takes longer, the text page opens anyway and updates when the result arrives.",
+            desc: `If recognition takes longer, the text page opens anyway and updates when the result arrives.${s.recognition === "local" ? ` Read on this device, it opens after ${LOCAL_FLIP_WAIT_SEC} seconds at the latest.` : ""}`,
             control: { type: "slider", key: "transcribeTimeoutSec", min: 3, max: 60, step: 1 },
           },
           toggle("Clickable handwritten links", "A handwritten [[Page]] gets a link button on the ink page, so you can jump to the page from your handwriting.", "linkHandwriting"),
@@ -334,7 +334,8 @@ export class InkSettingTab extends PluginSettingTab {
             control: { type: "dropdown", key: "diagramSensitivity", options: { low: "Only clear drawings", normal: "Normal", high: "Also small sketches" } },
           },
           {
-            name: "Offline queue",
+            name: "Waiting pages",
+            aliases: ["offline queue"],
             desc: `${s.queue.length} page(s) waiting for handwriting recognition.`,
             render: (setting) => {
               setting

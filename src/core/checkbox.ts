@@ -177,7 +177,7 @@ export function detectCheckboxes(lines: ReadonlyArray<SceneLine>, ctx: CheckboxC
       if (!ctx.textStrokeIds.has(s.id)) return true;
       // read as handwriting: only if OCR made a short "word" of it ("D", "口", "[x]" …)
       const w = wordOfStroke(s);
-      if (!w || compact(w.text).length > 3 || !containsPoint(zone, center(w.box))) return false;
+      if (!w || w.known || compact(w.text).length > 3 || !containsPoint(zone, center(w.box))) return false;
       return lineOf.get(s.id) !== li || w === first;
     };
     const lineStart = { x: line.box.x, y: line.box.y + H / 2 };

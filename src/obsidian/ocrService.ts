@@ -1,10 +1,13 @@
 import type { DataAdapter } from "obsidian";
+import { lineFromWords, moveLine, pageSignature, planLines, strokesByPage, type LinePlan, type LineRef } from "../core/handwriting/lines";
+import { elementRect, type Pt } from "../core/geometry";
 import { mapOcrResult, type OcrLine } from "../core/ocrTypes";
-import { imageRectToScene, type OcrUnit } from "../core/rasterPlan";
-import type { SceneElement } from "../core/scene";
+import { imageRectToScene, planOcrUnits, type OcrUnit } from "../core/rasterPlan";
+import { getInkData, type SceneElement } from "../core/scene";
 import { AzureHttpError, isApiUnavailable, isOnline, OfflineError, recognize, type ApiVersion } from "./azureClient";
 import { renderStrokesPng } from "./rasterizer";
-import { isOcrConfigured, type InkSettings } from "../settings";
+import type { LocalRecognizer } from "./localRecognizer";
+import { isAzureConfigured, type InkSettings } from "../settings";
 
 /**
  * Handwriting recognition with caching and rate limiting.
@@ -12,6 +15,9 @@ import { isOcrConfigured, type InkSettings } from "../settings";
  * Results are cached per "OCR unit" (a cluster of strokes) in scene
  * coordinates; a unit's key changes whenever one of its strokes changes, so
  * editing one corner of a page only re-recognises that corner.
+ *
+ * On-device recognition reads and caches line by line instead: a line is read
+ * once, also when the page around it changes.
  */
 
 export type OcrStatus = "ok" | "offline" | "not-configured" | "error" | "partial";
@@ -31,7 +37,11 @@ interface CacheEntry {
   lines: OcrLine[];
 }
 
-const CACHE_LIMIT = 1500;
+const CACHE_LIMIT = 4000;
+/** Pages whose lines are remembered. */
+const PLAN_LIMIT = 300;
+/** Writing further apart than this is recognised separately. */
+const UNIT_GAP = 150;
 
 export class OcrService {
   private cache = new Map<string, CacheEntry>();
@@ -39,13 +49,33 @@ export class OcrService {
   private saveTimer: number | null = null;
   private requestTimes: number[] = [];
   private lastError: string | null = null;
+  /** Lines being read on this device, by cache key. */
+  private reading = new Map<string, Promise<OcrLine[]>>();
+  /** The lines of pages, by the pages' signatures. */
+  private plans = new Map<string, LineRef[]>();
 
   constructor(
     private adapter: DataAdapter,
     private cachePath: string,
     private getSettings: () => InkSettings,
     private saveSettings: () => Promise<void>,
+    readonly local: LocalRecognizer,
   ) {}
+
+  /** Handwriting is read on this device, not by Azure. */
+  get isLocal(): boolean {
+    return this.getSettings().recognition === "local";
+  }
+
+  /** Recognition is set up: the model is on this device, or there is an Azure key. */
+  configured(): boolean {
+    return this.isLocal ? this.local.installed : isAzureConfigured(this.getSettings());
+  }
+
+  /** Recognition can be used now (Azure needs a connection). */
+  available(): boolean {
+    return this.isLocal || isOnline();
+  }
 
   get lastErrorMessage(): string | null {
     return this.lastError;
@@ -64,13 +94,13 @@ export class OcrService {
     }
   }
 
-  private scheduleSave(): void {
+  private scheduleSave(delayMs = 3000): void {
     this.cacheDirty = true;
     if (this.saveTimer !== null) return;
     this.saveTimer = window.setTimeout(() => {
       this.saveTimer = null;
       void this.flush();
-    }, 3000);
+    }, delayMs);
   }
 
   async flush(): Promise<void> {
@@ -141,11 +171,20 @@ export class OcrService {
     }
   }
 
+  /** Read the handwriting among the strokes, on this device or with Azure. */
+  recognize(
+    strokes: ReadonlyArray<SceneElement>,
+    elementsById: ReadonlyMap<string, SceneElement>,
+    opts: { network: boolean; deadline: number },
+  ): Promise<RecognizeOutcome> {
+    return this.isLocal ? this.readPages(strokes, elementsById, opts) : this.recognizeUnits(planOcrUnits(strokes, UNIT_GAP), elementsById, opts);
+  }
+
   /**
-   * Recognise all units. Cached units are free; others are sent to Azure if
+   * Recognise all units with Azure. Cached units are free; others are sent to Azure if
    * `network` is true, the service is configured and we are online.
    */
-  async recognizeUnits(
+  private async recognizeUnits(
     units: ReadonlyArray<OcrUnit>,
     elementsById: ReadonlyMap<string, SceneElement>,
     opts: { network: boolean; deadline: number },
@@ -156,7 +195,7 @@ export class OcrService {
     let requests = 0;
     let status: OcrStatus = "ok";
     let error: string | undefined;
-    const configured = isOcrConfigured(s);
+    const configured = isAzureConfigured(s);
 
     const markPending = (u: OcrUnit) => u.elementIds.forEach((id) => pendingIds.add(id));
 
@@ -219,6 +258,121 @@ export class OcrService {
     }
     if (status === "partial" && pendingIds.size === 0) status = "ok";
     return { lines, pendingIds, status, error, requests };
+  }
+
+  // ------------------------------------------------------------------ on this device
+
+  private lineKey(line: LineRef): string {
+    return `local1:${this.getSettings().localLanguage}:${line.key}`;
+  }
+
+  /** Read a line, or wait for it if it is being read. The result is cached even if nobody waits any more. */
+  private readLine(plan: LinePlan): Promise<OcrLine[]> {
+    const key = this.lineKey(plan);
+    let job = this.reading.get(key);
+    if (!job) {
+      job = this.local
+        // the worker takes the ink over: it gets a copy
+        .recognize(
+          plan.strokes.map((x) => x.slice()),
+          plan.minHeight,
+        )
+        .then((words) => {
+          const line = lineFromWords(plan.strokes, words);
+          const lines = line ? [line] : [];
+          this.cache.set(key, { t: Date.now(), lines });
+          this.scheduleSave(20000);
+          return lines;
+        })
+        .finally(() => this.reading.delete(key));
+      this.reading.set(key, job);
+    }
+    return job;
+  }
+
+  /** Resolves when every line asked for is read (or failed). */
+  async settled(): Promise<void> {
+    while (this.reading.size > 0) await Promise.allSettled([...this.reading.values()]);
+  }
+
+  /** The lines of a page; those of an unchanged page that were all read are remembered. */
+  private linesOf(strokes: ReadonlyArray<SceneElement>, at: Pt): LineRef[] | LinePlan[] {
+    const signature = pageSignature(strokes, at);
+    const known = this.plans.get(signature);
+    if (known?.every((l) => this.cache.has(this.lineKey(l)))) return known;
+    // long straight lines (of tables, underlines) are not writing
+    const writing = new Set(planOcrUnits(strokes, UNIT_GAP).flatMap((u) => u.renderIds));
+    const plans = planLines(
+      strokes.filter((s) => writing.has(s.id)),
+      at,
+    );
+    this.plans.delete(signature);
+    this.plans.set(
+      signature,
+      plans.map(({ strokeIds, key, origin }) => ({ strokeIds, key, origin })),
+    );
+    if (this.plans.size > PLAN_LIMIT) this.plans.delete(this.plans.keys().next().value!);
+    return plans;
+  }
+
+  private async readPages(
+    strokes: ReadonlyArray<SceneElement>,
+    elementsById: ReadonlyMap<string, SceneElement>,
+    opts: { network: boolean; deadline: number },
+  ): Promise<RecognizeOutcome> {
+    const pages = [...elementsById.values()].filter((e) => ["paper", "pdf-page", "image-page"].includes(getInkData(e)?.role ?? "")).map((e) => elementRect(e));
+    const pendingIds = new Set<string>();
+    const found: OcrLine[][] = [];
+    let status: OcrStatus = "ok";
+    let error: string | undefined;
+    let requests = 0;
+    const jobs: Promise<void>[] = [];
+    // what is not read by the deadline goes on in the background
+    const late = Symbol("late");
+    let timer = 0;
+    const deadline = new Promise<typeof late>((r) => (timer = window.setTimeout(() => r(late), Math.max(0, opts.deadline - Date.now()))));
+    let busySince = performance.now();
+    for (const { at, strokes: onPage } of strokesByPage(strokes, pages)) {
+      for (const line of this.linesOf(onPage, at)) {
+        const i = found.push([]) - 1;
+        const place = (lines: OcrLine[]) => (found[i] = lines.map((l) => moveLine(l, { x: at.x + line.origin.x, y: at.y + line.origin.y })));
+        const pending = (why: OcrStatus) => {
+          for (const id of line.strokeIds) pendingIds.add(id);
+          if (status !== "error") status = why;
+        };
+        const cached = this.cache.get(this.lineKey(line));
+        if (cached) {
+          cached.t = Date.now();
+          place(cached.lines);
+        } else if (!this.local.installed) pending("not-configured");
+        else if (!opts.network || !("strokes" in line)) pending("partial");
+        else {
+          requests++;
+          jobs.push(
+            Promise.race([this.readLine(line), deadline]).then(
+              (r) => {
+                if (r === late) pending("partial");
+                else place(r as OcrLine[]);
+              },
+              (e) => {
+                error = e instanceof Error ? e.message : String(e);
+                pending("error");
+              },
+            ),
+          );
+        }
+      }
+      // a long notebook must not hold up the pen: let the window do its work between the pages
+      if (performance.now() - busySince > 10) {
+        await new Promise((r) => window.setTimeout(r, 0));
+        busySince = performance.now();
+      }
+    }
+    await Promise.all(jobs);
+    window.clearTimeout(timer);
+    if (error) console.warn("Ink Notebook: on-device handwriting recognition failed", error);
+    if (requests > 0) this.lastError = error ?? null;
+    return { lines: found.flat(), pendingIds, status, error, requests };
   }
 
   /** Check endpoint and key with a tiny test image. Returns the working API version. */

@@ -58,11 +58,12 @@ class TestEnv:
             s.stop()
 
     @keyword
-    def restart_obsidian(self) -> dict:
-        """Quit Obsidian and start it again on the same vault (what survives a restart is what was saved)."""
+    def restart_obsidian(self, killed: bool = False) -> dict:
+        """Quit Obsidian and start it again on the same vault (what survives a restart is what was saved).
+        ``killed``: it ends without a warning, as when Android ends an app in the background."""
         s = current()
         s.disconnect()
-        s.env.restart_obsidian()
+        s.env.restart_obsidian(killed)
         return s.prepare()
 
     @keyword
