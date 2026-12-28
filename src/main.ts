@@ -100,7 +100,9 @@ export default class InkNotebookPlugin extends Plugin {
     this.redirect = redirectInkFiles(this, INK_VIEW_TYPE, (path) => this.isInkPath(path));
     registerFigureBlocks(this);
 
-    applyEinkClasses(this.settings);
+    // The e-ink classes are applied once the layout is ready (see onLayoutReady):
+    // turning off transitions and animations while Obsidian builds the workspace
+    // leaves the sidebar's file explorer empty on mobile.
     this.addSettingTab(new InkSettingTab(this.app, this));
     this.registerEditorExtension(transcriptEditorExtension());
 
@@ -159,6 +161,7 @@ export default class InkNotebookPlugin extends Plugin {
   }
 
   private async onLayoutReady(): Promise<void> {
+    applyEinkClasses(this.settings);
     await this.ocr.loadCache();
     this.bookmarks.refreshAll();
     this.detectClosedDrawings();
@@ -237,7 +240,8 @@ export default class InkNotebookPlugin extends Plugin {
 
   /** Apply changed settings to the open ink views and the e-ink look. */
   applyInkSettings(): void {
-    applyEinkClasses(this.settings);
+    // css-change can fire while Obsidian is still starting up; onLayoutReady applies them then.
+    if (this.app.workspace.layoutReady) applyEinkClasses(this.settings);
     for (const v of this.inkViews()) v.applySettings();
     this.bookmarks.refreshAll();
     this.fastInk.update();
