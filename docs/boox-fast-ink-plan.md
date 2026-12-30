@@ -79,8 +79,11 @@
   - The firmware is never given an empty list of parts left out. "Nothing left out" is one rectangle of 2×2 px at the corner of the drawing area (`excludeForFirmware`), which the SDK passes on and which replaces the old list.
   - The area is told to the firmware afresh every time instant ink switches on, not only when it changes.
   - The app remembers the parts that were left out and no longer are. A stroke the firmware does not draw in one of them is reported as such (*where a part was left out until N s before*), so a tablet shows whether the firmware took the change.
+- **Bridge 0.14.0:**
+  - The setup screen asks for *No battery limits* (`PowerManager.isIgnoringBatteryOptimizations`, and `ActivityManager.isBackgroundRestricted`). On a Note Air2 P the tablet froze while writing: waking from idle, the system force-stopped the Bridge. A killed process never runs `onDestroy`, so the firmware's drawing stayed on and the screen showed only the pen ([#45](https://github.com/stefanmayer06/Obsidian-writing-for-eink/issues/45)).
 
 **Still to do on a tablet:**
+- Whether *No battery limits* keeps every Boox's power manager from stopping the Bridge.
 - The firmware call itself (`TouchHelper` drawing), which nothing but a Boox can run.
 - Which transport Obsidian allows (the socket or the file).
 - How the firmware's pen styles compare with the plugin's.

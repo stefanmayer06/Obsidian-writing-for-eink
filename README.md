@@ -198,7 +198,7 @@ Any app's own drawing on an e‑ink screen lags a little behind the pen. Boox No
 **Set it up**
 
 1. On the Boox, download `ink-notebook-bridge.apk` from the [latest release](https://github.com/stefanmayer06/Obsidian-writing-for-eink/releases/latest) and install it. If the launcher shows a snowflake on it, unfreeze it.
-2. Open **Ink Notebook Bridge** and allow **Display over other apps** and **Access to files** (it finds your vault through them). Keep your vault in the device storage, not in Obsidian's app storage.
+2. Open **Ink Notebook Bridge** and allow **Display over other apps** and **Access to files** (it finds your vault through them). Keep your vault in the device storage, not in Obsidian's app storage. Allow **No battery limits** too: a tablet that stops the Bridge to save battery while you write can freeze for a while.
 3. Tap **Start the Bridge**. It starts again by itself after the tablet restarts.
 4. If the app says *Ink Notebook in … is older than this Bridge*, tap **Update Ink Notebook in the vault**, then restart Obsidian (swipe it away in the app switcher and open it again). The app and the plugin are made together and have to be the same build. After the first time, the app keeps them matched by itself whenever it starts (you can turn that off in the app).
 5. Open an ink page and write. *Settings → Ink Notebook → Instant ink on Boox* says **Connected**.
@@ -337,6 +337,7 @@ From Obsidian 1.13 on, Obsidian's settings search finds Ink Notebook's settings 
 
 - **Settings say "Not connected"** – check that the Bridge app is running (open it and tap *Start the Bridge*), that it may display over other apps and access files, and that your vault is in the device storage. The Bridge app lists the vaults it found; *Add a vault folder…* adds one it missed. Then open an ink page again.
 - **The Bridge app says Ink Notebook is older than the Bridge** – tap *Update Ink Notebook in the vault* and restart Obsidian. If it says Ink Notebook is *newer*, install the newer Bridge app.
+- **The tablet freezes while you write: the pen still draws, but touch does nothing** – the tablet stopped the Bridge to save battery, and the screen stayed in the firmware's drawing mode. Going back to the Boox launcher or waiting about half a minute brings it back. To prevent it, open the Bridge app and allow **No battery limits**. If its button does not help, set the Bridge's battery use to *Unrestricted* or *Don't optimize* in the tablet's settings.
 - **Some strokes still appear with the usual delay** – where the firmware does not draw a stroke, Ink Notebook draws it itself. The Bridge app's screen shows which strokes the firmware did not draw and why; please include that when you report a problem.
 
 **Handwriting recognition and the text page**

@@ -28,6 +28,7 @@ The approach of an overlay plus `TouchHelper` in SurfaceFlinger mode was shown t
 2. Open it and allow:
    - **Display over other apps**
    - **Access to files**, which it uses to find the vault's control file. The vault must be in the device storage, not in Obsidian's app storage.
+   - **No battery limits**, so that the tablet does not stop the Bridge to save battery. A Boox that does kills it without warning, and the firmware's drawing is never switched off: the pen still draws, but the screen shows nothing else until the tablet leaves that mode by itself ([#45](https://github.com/stefanmayer06/Obsidian-writing-for-eink/issues/45)). The Bridge starts without it too, for tablets that do not offer it.
    - Optionally, the notification.
 3. Tap **Start the Bridge**. It starts again by itself after a restart.
    - **Test instant ink (30 s)** turns the firmware drawing on over the whole screen without Obsidian. If the ink follows the pen with no lag there, the firmware path works on your tablet. The status shows how many pen hovers and strokes the firmware's pen reader reported.
@@ -50,7 +51,7 @@ Release builds are signed with the key in `BRIDGE_KEYSTORE` / `BRIDGE_KEYSTORE_P
 - `./gradlew testDebugUnitTest` covers the plugin the app carries (which build a vault has, never an older one over a newer, installing into a plugin folder), the protocol, the placement (from Obsidian's window, and measured for older plugins), when the firmware may draw (`InkGateTest`), strokes it did not draw (`StrokeCheckTest`), vault discovery and the real WebSocket server (origins). It also checks the plugin's actual message (`app/src/test/resources/plugin-message.json`, which `tests/fastInk.test.ts` checks from the plugin side).
 - The Robot tests with the `boox` profile (`robot/suites/D0_instant_ink.robot`, see `robot/README.md`) run the real plugin in real Obsidian, playing a Boox (Android, tablet layout, e-ink, a status bar above the window), against this app's real control code on the JVM (`E2eServer.kt`), with the firmware replaced by a report of what it would be asked and a second connection playing its pen reader. They cover the placement from Obsidian's window (before any stroke, and confirmed by the first), the drawing area being the page and not the grey around it, cards left out, toolbar presses reported before the tool changes, strokes the firmware did not draw, tools, pens, zoom, Obsidian modals and sidebars, clearing on hold‑to‑snap, and stopping when the plugin goes away.
 
-What only a Boox can show is the firmware actually drawing.
+What only a Boox can show is the firmware actually drawing, and whether its power manager leaves the Bridge running (*No battery limits*). The app's own screen (`MainActivity`) is not covered by these tests.
 
 ## Licence
 

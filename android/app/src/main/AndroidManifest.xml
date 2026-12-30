@@ -8,6 +8,8 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- asking to be left running while the tablet sleeps: killed mid-drawing, the Bridge leaves the screen frozen -->
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <!-- the control channel: a WebSocket on 127.0.0.1 only -->
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- the control file in the vault (Obsidian vaults live in shared storage) -->

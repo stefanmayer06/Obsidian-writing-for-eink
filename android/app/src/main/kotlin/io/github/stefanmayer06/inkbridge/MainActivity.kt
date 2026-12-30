@@ -1,7 +1,9 @@
 package io.github.stefanmayer06.inkbridge
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.app.Activity
+import android.app.ActivityManager
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Typeface
@@ -11,6 +13,7 @@ import android.os.Bundle
 import android.os.Environment
 import android.os.Handler
 import android.os.Looper
+import android.os.PowerManager
 import android.provider.DocumentsContract
 import android.provider.Settings
 import android.view.Gravity
@@ -107,7 +110,8 @@ class MainActivity : Activity() {
         status = text("", 15f)
         col.addView(status)
         setContentView(ScrollView(this).apply { addView(col) })
-        handleIntent(intent)
+        // not again when the screen turns: a Bridge stopped since would start again
+        if (savedInstanceState == null) handleIntent(intent)
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -131,7 +135,8 @@ class MainActivity : Activity() {
         when (i?.data?.host) {
             "start" -> if (ready()) {
                 start()
-                finish()
+                // with battery limits the Bridge runs, but may be killed: the screen stays open and says so
+                if (canKeepRunning()) finish()
             }
             "stop" -> {
                 stop()
@@ -153,6 +158,17 @@ class MainActivity : Activity() {
     private fun canNotify() = Build.VERSION.SDK_INT < 33 ||
         checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
 
+    /** Android's battery optimization leaves the Bridge alone. */
+    private fun batteryExempt() = getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(packageName)
+
+    /**
+     * Nothing stops the Bridge to save battery. A Boox that does (when it wakes from idle) kills it without
+     * [BridgeService.onDestroy], so the firmware's drawing is never switched off: the pen still draws, but the
+     * screen shows nothing else and seems frozen.
+     */
+    private fun canKeepRunning() = batteryExempt() && !getSystemService(ActivityManager::class.java).isBackgroundRestricted
+
+    /** What the Bridge cannot run without ([canKeepRunning] is asked for, but a tablet may not offer it). */
     private fun ready() = canOverlay() && canFiles()
 
     private fun refreshSteps() {
@@ -177,10 +193,34 @@ class MainActivity : Activity() {
                 requestPermissions(arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE, Manifest.permission.WRITE_EXTERNAL_STORAGE), 1)
             }
         }
+        step(
+            "3. No battery limits",
+            "Keeps the tablet from stopping the Bridge to save battery. If it is stopped while you write, the screen " +
+                "can freeze: the pen still draws, but nothing reacts to touch. If the button does not help, set the " +
+                "Bridge's battery use to “Unrestricted” or “Don't optimize” in the tablet's settings.",
+            canKeepRunning(),
+        ) {
+            openBatterySettings()
+        }
         if (Build.VERSION.SDK_INT >= 33) {
-            step("3. Notification (optional)", "Shows that the Bridge is running, with a Stop button.", canNotify()) {
+            step("4. Notification (optional)", "Shows that the Bridge is running, with a Stop button.", canNotify()) {
                 requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 2)
             }
+        }
+    }
+
+    /** Android's question whether the Bridge may run without battery limits, or the nearest settings screen this tablet has. */
+    @SuppressLint("BatteryLife") // about Google Play's rules; the Bridge is not on Play, and being killed freezes the screen
+    private fun openBatterySettings() {
+        val app = Uri.parse("package:$packageName")
+        val screens = listOf(
+            Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, app),
+            Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS),
+            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, app),
+        )
+        // already exempt, so it is the app's background use that is restricted: only its own settings page changes that
+        for (screen in if (batteryExempt()) screens.takeLast(1) else screens) {
+            if (runCatching { startActivity(screen) }.isSuccess) return
         }
     }
 
