@@ -667,6 +667,7 @@ class BridgeService : Service() {
     }
 
     private fun closeRaw() {
+        endSideStroke()
         val h = helper ?: return
         if (!rawOpen) return
         rawOpen = false
@@ -700,6 +701,7 @@ class BridgeService : Service() {
         val target = request(System.currentTimeMillis())
         try {
             if (target == null) {
+                endSideStroke()
                 if (enabled) h.setRawDrawingEnabled(false)
                 enabled = false
                 gate.disarm()
@@ -802,7 +804,7 @@ class BridgeService : Service() {
     private fun onHover(x: Float, y: Float) {
         val h = helper ?: return
         val r = applied ?: return
-        if (!enabled || testHelper != null) return
+        if (!enabled || testHelper != null || sideStroking) return
         // a report that waited here while the pen touched down changes nothing: the pen reader says the
         // pen is down, or its hover reports have stopped (a pen-down outside the firmware's area is not
         // reported at all, only the hover reports stop)
@@ -944,6 +946,45 @@ class BridgeService : Service() {
     @Volatile private var hoverX = 0f
     @Volatile private var hoverY = 0f
 
+    /** A side-button stroke forwarded from `on*RawErasing` is active (main thread only). */
+    private var sideStroking = false
+    /** Pending raw move points from the pen reader's thread, flushed to the main thread in batches. */
+    private val sideMoves = ArrayDeque<kotlin.Pair<Float, Float>>()
+    private val sideMovePending = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    private fun flushSideMoves() {
+        sideMovePending.set(false)
+        val batch = synchronized(sideMoves) {
+            if (sideMoves.isEmpty()) return
+            sideMoves.toList().also { sideMoves.clear() }
+        }
+        if (!sideStroking || !enabled || testHelper != null) return
+        val dpr = state?.dpr ?: 1f
+        val t = System.currentTimeMillis()
+        for ((rx, ry) in batch) {
+            val (cx, cy) = calibration.pxToPoint(rx, ry, dpr)
+            socket?.send(BridgeState.sideStroke("move", cx, cy, t))
+        }
+    }
+
+    /** End an active forwarded side-button stroke (sends "up" even if instant ink just disarmed). */
+    private fun endSideStroke(x: Float? = null, y: Float? = null, sync: Boolean = false) {
+        if (!sideStroking) {
+            synchronized(sideMoves) { sideMoves.clear() }
+            return
+        }
+        flushSideMoves()
+        sideStroking = false
+        lateThisStroke = false
+        val pt = if (x != null && y != null) calibration.pxToPoint(x, y, state?.dpr ?: 1f) else null
+        socket?.send(BridgeState.sideStroke("up", pt?.first, pt?.second, System.currentTimeMillis()))
+        if (sync) {
+            gate.penUp()
+            gate.cleared()
+            helper?.let { syncInk(it) }
+        }
+    }
+
     /** Run on the main thread (the SDK calls back on it, through its view; other pen engines may not). */
     private inline fun onMain(crossinline block: () -> Unit) {
         if (Looper.myLooper() === Looper.getMainLooper()) block() else main.post { block() }
@@ -958,6 +999,7 @@ class BridgeService : Service() {
             val x = p?.x
             val y = p?.y
             onMain {
+                endSideStroke()
                 gate.penDown()
                 strokes.firmwareDown(t)
                 if (x != null && y != null) {
@@ -982,9 +1024,45 @@ class BridgeService : Service() {
         }
         override fun onRawDrawingTouchPointMoveReceived(p: TouchPoint?) {}
         override fun onRawDrawingTouchPointListReceived(list: TouchPointList?) {}
-        override fun onBeginRawErasing(b: Boolean, p: TouchPoint?) {}
-        override fun onEndRawErasing(b: Boolean, p: TouchPoint?) {}
-        override fun onRawErasingTouchPointMoveReceived(p: TouchPoint?) {}
+        override fun onBeginRawErasing(b: Boolean, p: TouchPoint?) {
+            penIsDown = true
+            val x = p?.x ?: return
+            val y = p.y
+            val t = System.currentTimeMillis()
+            synchronized(sideMoves) { sideMoves.clear() }
+            onMain {
+                if (!enabled || testHelper != null) return@onMain
+                if (sideStroking) endSideStroke()
+                sideStroking = true
+                // Pause firmware raw rendering so Obsidian shows live erasing / lasso feedback.
+                gate.penDown()
+                gate.cleared()
+                helper?.let { syncInk(it) }
+                val (cx, cy) = calibration.pxToPoint(x, y, state?.dpr ?: 1f)
+                socket?.send(BridgeState.sideStroke("down", cx, cy, t))
+            }
+        }
+        override fun onEndRawErasing(b: Boolean, p: TouchPoint?) {
+            penIsDown = false
+            val x = p?.x
+            val y = p?.y
+            onMain {
+                if (sideStroking) {
+                    endSideStroke(x, y, sync = true)
+                } else {
+                    lateThisStroke = false
+                    gate.penUp()
+                    helper?.let { syncInk(it) }
+                }
+            }
+        }
+        override fun onRawErasingTouchPointMoveReceived(p: TouchPoint?) {
+            val pt = p ?: return
+            synchronized(sideMoves) { sideMoves.addLast(kotlin.Pair(pt.x, pt.y)) }
+            if (sideMovePending.compareAndSet(false, true)) {
+                main.post { flushSideMoves() }
+            }
+        }
         override fun onRawErasingTouchPointListReceived(list: TouchPointList?) {}
 
         // The pen hovers. This comes hundreds of times a second: the check is cheap, and the
